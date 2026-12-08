@@ -52,7 +52,10 @@ npm run lint
 npm run bundle-check
 ```
 
-Only the new transport's six Node tests were executed while preparing this patch; they passed. The full app lint and Metro bundle checks have **not** been run here because the connected GitHub integration is read-only and this environment does not have the complete repository checkout. Run the commands above before pushing.
+The automated suite includes 30 dependency-free Node tests covering real HTTP timeouts,
+AbortController signal cancellation and listener cleanup, safe GET retries with backoff,
+bounded retry limits, non-retry of mutations (POST/PATCH/PUT/DELETE), structured error categories,
+and database trace sanitization; they pass locally and run in native-app CI. Run the commands above before pushing.
 
 If all checks pass:
 

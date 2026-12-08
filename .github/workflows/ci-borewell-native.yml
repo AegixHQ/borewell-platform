@@ -44,5 +44,8 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Test
+        run: npm test
+
       - name: Bundle check (Metro resolves + bundles every import, iOS target)
         run: npm run bundle-check

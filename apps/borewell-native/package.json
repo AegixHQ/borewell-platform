@@ -20,6 +20,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "eslint .",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test services/http.test.js",
     "bundle-check": "expo export:embed --platform ios --entry-file App.js --bundle-output /tmp/borewell-native-ci-bundle.js --dev false"
   },
   "private": true,

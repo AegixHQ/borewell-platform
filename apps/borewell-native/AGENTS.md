@@ -74,8 +74,12 @@ screens/**               one file per screen, grouped by role
 
 Reported honestly, per the root AGENTS.md:
 
+- `npm test` - 30 tests pass (testing real request timeouts, AbortController
+  cancellation and listener cleanup, safe GET retries on transient network/503
+  failures, retry limits, non-retry of POST/PATCH/PUT/DELETE mutations, HTTP
+  4xx/5xx handling with database trace sanitization, and runtime compatibility).
 - `npm run lint` - clean.
-- `npm run bundle-check` - Metro bundles for iOS (569 modules) and Android (567).
+- `npm run bundle-check` - Metro bundles for iOS (574 modules) and Android.
 - `npm run web` + a headless browser at 390x844: signed in as all three
   seeded demo accounts, walked every screen, and completed two real
   flows end to end against `services/demo.js` - customer approves a

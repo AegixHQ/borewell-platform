@@ -1,4 +1,4 @@
-.PHONY: up down logs test lint lint-frontend lint-app lint-all check-contracts migrate prod-init prod-check prod-deploy prod-smoke prod-contractor prod-backup prod-up prod-down prod-logs
+.PHONY: up down logs test test-app test-all lint lint-frontend lint-app lint-all check-contracts migrate prod-init prod-check prod-deploy prod-smoke prod-contractor prod-backup prod-up prod-down prod-logs
 
 up:
 	docker compose up --build -d
@@ -14,6 +14,11 @@ test:
 		echo "== Testing $$svc =="; \
 		(cd services/$$svc && python -m pytest) || exit 1; \
 	done
+
+test-app:
+	cd apps/borewell-native && npm test
+
+test-all: test test-app
 
 lint:
 	ruff check services/
