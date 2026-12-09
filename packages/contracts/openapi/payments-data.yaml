@@ -40,6 +40,8 @@ paths:
             (A quotation with a still-pending payment returns that payment instead of opening a second one.)
         '502':
           description: Could not reach the quotation service to verify the quotation
+        '503':
+          description: PAYMENTS_SUSPENDED - new payment creation is temporarily disabled
     get:
       summary: List payments visible to the current user (own payments for customers, all for contractor/admin)
       responses:
@@ -157,6 +159,8 @@ paths:
           description: This payment is set to cash (PAYMENT_IS_CASH)
         '502':
           description: Razorpay order-creation call failed
+        '503':
+          description: PAYMENTS_SUSPENDED - new Razorpay orders are temporarily disabled; existing orders may still be verified or settled by webhook
 
   /v1/payments/walk-in-cash:
     post:
@@ -184,6 +188,7 @@ paths:
         '403': { description: "Caller is not a contractor/admin, the quotation is not a walk-in (NOT_A_WALK_IN), or another contractor quoted it" }
         '404': { description: Quotation not found }
         '409': { description: "Already paid (ALREADY_PAID), a payment is open (PAYMENT_IN_PROGRESS), or the idempotency key was used for a different request (IDEMPOTENCY_KEY_CONFLICT)" }
+        '503': { description: "PAYMENTS_SUSPENDED - walk-in cash recording is temporarily disabled" }
   /v1/payments/{payment_id}/choose-cash:
     post:
       summary: |
@@ -200,6 +205,7 @@ paths:
         '403': { description: Not the owning customer }
         '404': { description: Payment not found }
         '409': { description: "Payment is not pending (PAYMENT_NOT_PENDING)" }
+        '503': { description: "PAYMENTS_SUSPENDED - cash payment selection is temporarily disabled" }
   /v1/payments/{payment_id}/choose-online:
     post:
       summary: Change back from cash to online before a contractor has confirmed any cash. Customer only (own payment).
@@ -210,6 +216,7 @@ paths:
         '403': { description: Not the owning customer }
         '404': { description: Payment not found }
         '409': { description: Payment is not pending (PAYMENT_NOT_PENDING) }
+        '503': { description: "PAYMENTS_SUSPENDED - payment-method changes are temporarily disabled" }
   /v1/payments/{payment_id}/confirm-cash:
     post:
       summary: |
