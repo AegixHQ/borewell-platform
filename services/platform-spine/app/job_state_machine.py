@@ -36,13 +36,22 @@ def next_allowed_state(current_status: str) -> str | None:
     return STATE_ORDER[idx + 1]
 
 
-def validate_transition(current_status: str, requested_status: str) -> None:
+def validate_transition(
+    current_status: str, requested_status: str, payments_enabled: bool = True
+) -> None:
     """Raises InvalidTransitionError if the transition isn't allowed.
     Returns None (does nothing) if it's valid."""
     if current_status not in STATE_ORDER:
         raise InvalidTransitionError(f"Unknown current status: {current_status}")
     if requested_status not in STATE_ORDER:
         raise InvalidTransitionError(f"Unknown requested status: {requested_status}")
+
+    if (
+        not payments_enabled
+        and current_status == "completion"
+        and requested_status == "service_history"
+    ):
+        return
 
     expected_next = next_allowed_state(current_status)
     if expected_next is None:
