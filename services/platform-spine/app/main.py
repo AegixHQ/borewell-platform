@@ -399,6 +399,7 @@ def _user_to_summary(user: models.User) -> schemas.UserSummary:
         email=user.email,
         phone=user.phone,
         role=user.role,
+        status=user.approval_status,
         created_at=user.created_at,
     )
 
