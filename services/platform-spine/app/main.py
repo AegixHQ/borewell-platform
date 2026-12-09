@@ -246,6 +246,7 @@ def register(payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
         phone=payload.phone,
         password_hash=hash_password(payload.password),
         role=payload.role,
+        approval_status="pending" if payload.role == "contractor" else "active",
     )
     db.add(user)
     try:
@@ -387,6 +388,7 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
         password_hash=hash_password(secrets.token_urlsafe(32)),
         role=payload.role,
         google_sub=google_sub,
+        approval_status="pending" if payload.role == "contractor" else "active",
     )
     db.add(user)
     try:
@@ -493,8 +495,8 @@ def list_contractor_applications(db: Session = Depends(get_db), claims: dict = D
 @app.post("/v1/admin/contractor-applications/{user_id}/approve", response_model=schemas.UserSummary)
 def approve_contractor_application(user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))):
     user = db.query(models.User).filter(models.User.id == str(user_id), models.User.role == "contractor").first()
-    if user is None:
-        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Contractor application not found."})
+    if user is None or user.approval_status != "pending":
+        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Pending contractor application not found."})
     user.approval_status = "active"
     db.commit()
     db.refresh(user)
@@ -505,8 +507,8 @@ def approve_contractor_application(user_id: uuid.UUID, db: Session = Depends(get
 @app.post("/v1/admin/contractor-applications/{user_id}/reject", response_model=schemas.UserSummary)
 def reject_contractor_application(user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))):
     user = db.query(models.User).filter(models.User.id == str(user_id), models.User.role == "contractor").first()
-    if user is None:
-        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Contractor application not found."})
+    if user is None or user.approval_status != "pending":
+        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Pending contractor application not found."})
     user.approval_status = "rejected"
     db.commit()
     db.refresh(user)
