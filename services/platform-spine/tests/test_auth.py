@@ -1,3 +1,5 @@
+from tests.conftest import make_token
+
 def test_register_creates_user_and_returns_token(client):
     resp = client.post(
         "/v1/auth/register",
@@ -18,15 +20,34 @@ def test_register_duplicate_email_rejected(client):
     assert second.json()["error"]["code"] == "EMAIL_TAKEN"
 
 
-def test_login_with_correct_credentials(client):
-    client.post(
+def test_contractor_registration_waits_for_admin_approval(client):
+    registered = client.post(
         "/v1/auth/register",
         json={"email": "a@example.com", "password": "supersecret123", "role": "contractor"},
     )
-    login_payload = {"email": "a@example.com", "password": "supersecret123"}
-    resp = client.post("/v1/auth/login", json=login_payload)
-    assert resp.status_code == 200
-    assert resp.json()["role"] == "contractor"
+    assert registered.status_code == 202
+    assert registered.json()["application_status"] == "pending"
+    assert "access_token" not in registered.json()
+
+    login = client.post(
+        "/v1/auth/login", json={"email": "a@example.com", "password": "supersecret123"}
+    )
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "CONTRACTOR_PENDING_APPROVAL"
+
+    admin = make_token("admin-1", "admin")
+    applications = client.get("/v1/admin/contractor-applications", headers={"Authorization": f"Bearer {admin}"})
+    assert applications.status_code == 200
+    user_id = applications.json()[0]["user_id"]
+    approved = client.post(f"/v1/admin/contractor-applications/{user_id}/approve", headers={"Authorization": f"Bearer {admin}"})
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "active"
+
+    login = client.post(
+        "/v1/auth/login", json={"email": "a@example.com", "password": "supersecret123"}
+    )
+    assert login.status_code == 200
+    assert login.json()["role"] == "contractor"
 
 
 def test_login_wrong_password_rejected(client):
