@@ -58,6 +58,42 @@ def test_contractor_registration_waits_for_admin_approval(client):
     assert login.json()["role"] == "contractor"
 
 
+
+def test_contractor_application_can_be_rejected(client):
+    registered = client.post(
+        "/v1/auth/register",
+        json={"email": "reject-me@example.com", "password": "supersecret123", "role": "contractor"},
+    )
+    assert registered.status_code == 202
+
+    from app.bootstrap import ensure_user
+
+    with client.test_session_local() as db:
+        ensure_user(db, "admin-reject@example.com", "admin-password-123", "admin")
+    admin = client.post(
+        "/v1/auth/login",
+        json={"email": "admin-reject@example.com", "password": "admin-password-123"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {admin}"}
+    applications = client.get("/v1/admin/contractor-applications", headers=headers)
+    application = next(
+        item for item in applications.json() if item["email"] == "reject-me@example.com"
+    )
+    rejected = client.post(
+        f"/v1/admin/contractor-applications/{application['user_id']}/reject",
+        headers=headers,
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+
+    login = client.post(
+        "/v1/auth/login",
+        json={"email": "reject-me@example.com", "password": "supersecret123"},
+    )
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "CONTRACTOR_APPLICATION_REJECTED"
+
+
 def test_login_wrong_password_rejected(client):
     client.post(
         "/v1/auth/register",
