@@ -24,8 +24,13 @@ def test_public_registration_cannot_create_admin(client):
 @pytest.mark.parametrize("role", ["customer", "contractor", "resource_owner"])
 def test_public_registration_still_allows_non_admin_roles(client, role):
     resp = client.post("/v1/auth/register", json={**REG, "role": role})
-    assert resp.status_code == 201
-    assert resp.json()["role"] == role
+    if role == "contractor":
+        assert resp.status_code == 202
+        assert resp.json()["application_status"] == "pending"
+        assert "access_token" not in resp.json()
+    else:
+        assert resp.status_code == 201
+        assert resp.json()["role"] == role
 
 
 # ---------- admin bootstrap ----------
