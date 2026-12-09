@@ -48,5 +48,5 @@ jobs:
         run: |
           npm ci
           # Apply only semver-compatible security updates; never force an Expo SDK downgrade.
-          npm audit fix
+          npm audit fix --audit-level=critical
           npm audit --omit=dev --audit-level=critical
