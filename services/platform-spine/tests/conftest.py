@@ -53,19 +53,10 @@ def client():
 
 
 def approve_test_contractor(client, email):
-    """Approve a contractor in tests that need an active contractor fixture."""
-    from app.bootstrap import ensure_admin
+    """Mark a registered contractor active for tests of post-approval workflows."""
+    from app.models import User
 
     with client.test_session_local() as db:
-        ensure_admin(db, "test-admin@borewell.example.com", "test-admin-password-123")
-    admin = client.post(
-        "/v1/auth/login",
-        json={"email": "test-admin@borewell.example.com", "password": "test-admin-password-123"},
-    ).json()["access_token"]
-    headers = {"Authorization": f"Bearer {admin}"}
-    applications = client.get("/v1/admin/contractor-applications", headers=headers)
-    application = next(item for item in applications.json() if item["email"] == email)
-    response = client.post(
-        f"/v1/admin/contractor-applications/{application['user_id']}/approve", headers=headers
-    )
-    assert response.status_code == 200, response.text
+        user = db.query(User).filter_by(email=email).one()
+        user.approval_status = "active"
+        db.commit()
