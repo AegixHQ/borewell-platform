@@ -1,40 +1,37 @@
 # Python
 __pycache__/
-*.pyc
-.venv/
+*.py[cod]
 *.egg-info/
-.pytest_cache/
+.venv/
+.venv*/
 
 # Node
 node_modules/
 dist/
 .vite/
 
-# Env
+# Environment files and secrets
 .env
 .env.local
 .env.prod
 .env.*.local
+secrets/
 
 # Docker
 docker-compose.override.yml
 
 # OS
 .DS_Store
-.pytest_cache/
-__pycache__/
-*.egg-info/
 
-# Local demo runtime (run-local.sh): never commit
+# Test and tool caches
+.pytest_cache/
+
+# Local demo runtime (run-local.sh)
 .venv-demo/
 .demo-data/
-.venv*/
 
-# Database backups (contain user emails, phones and password hashes) - never commit
+# Database backups (may contain personal data and password hashes)
 backups/
 *.sql
 *.sql.gz
 *.dump
-
-# Operations dashboard credentials (generated on the production VM; never commit)
-secrets/
