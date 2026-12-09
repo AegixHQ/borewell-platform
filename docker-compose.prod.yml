@@ -179,6 +179,7 @@ services:
       - ${CONTAINER_ENGINE_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
       - ./secrets/ops-dashboard.htpasswd:/etc/traefik/ops-dashboard.htpasswd:ro,Z
     labels:
+      - "traefik.enable=true"
       - "traefik.http.middlewares.ops-auth.basicauth.usersfile=/etc/traefik/ops-dashboard.htpasswd"
       - "traefik.http.middlewares.ops-auth.basicauth.removeheader=true"
     depends_on:
@@ -442,7 +443,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.ops-dashboard.rule=PathPrefix(`/ops`)"
-      - "traefik.http.routers.ops-dashboard.middlewares=ops-auth"
+      - "traefik.http.middlewares.ops-dashboard-strip.stripprefix.prefixes=/ops"
+      - "traefik.http.routers.ops-dashboard.middlewares=ops-auth,ops-dashboard-strip"
       - "traefik.http.services.ops-dashboard.loadbalancer.server.port=80"
 
 volumes:
