@@ -60,3 +60,29 @@ RedisInsight is preconfigured for host `redis`, port `6379`, database 0. Redis c
 - RedisInsight has no built-in login in its Docker image; do not publish its port or bypass the Traefik BasicAuth route.
 - PostgreSQL and Redis ports remain private. Never publish 5432 or 6379 to the public internet.
 - Direct database edits can permanently alter production records. Take a backup before destructive SQL or schema changes.
+
+
+## Monitoring note
+
+Prometheus is served with the `/ops/prometheus/` route prefix. Grafana's
+provisioned Prometheus datasource must therefore point to
+`http://prometheus:9090/ops/prometheus/`. If the datasource configuration is
+changed, recreate Grafana so provisioning is reloaded:
+
+```bash
+docker compose --env-file .env.prod -f docker-compose.prod.yml \
+  up -d --force-recreate grafana
+```
+
+If Grafana panels show “No data”, check that all four Prometheus scrape targets
+are UP, then check datasource health and the panel's PromQL expression. Some
+rate/latency panels need recent request traffic before they display a value.
+See [the production operations runbook](../../docs/deployment/OPERATIONS.md)
+for complete checks and troubleshooting.
+
+## VM lifecycle
+
+For the recommended Google Compute Engine stop/start procedure, ephemeral-IP
+and DNS considerations, persistent-disk billing, and why Stop is normally
+preferable to Suspend for this Docker deployment, see
+[Production Operations — Stop and start the VM](../../docs/deployment/OPERATIONS.md#5-stop-and-start-the-production-vm).

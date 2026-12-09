@@ -42,6 +42,8 @@ flowchart LR
 
 > 🤖 **AI coding agents: read `AGENTS.md` first**, then the nested `AGENTS.md` files under `services/*/`, `apps/*/`, and `packages/contracts/`. They exist specifically to stop hallucinated endpoints and unverified "done" claims.
 
+> **🧭 Contributor resources:** [`CONTRIBUTING.md`](CONTRIBUTING.md) explains the branch/review workflow; [`docs/DEVELOPMENT_HANDBOOK.md`](docs/DEVELOPMENT_HANDBOOK.md) is the technical textbook; [`docs/AI_GUIDELINES.md`](docs/AI_GUIDELINES.md) defines LLM/agent safety and verification guardrails; [`docs/deployment/OPERATIONS.md`](docs/deployment/OPERATIONS.md) is the live operations runbook.
+
 ---
 
 ## 🧩 Services & Current State
@@ -127,6 +129,7 @@ Single-VM deployment via `docker-compose.prod.yml` — a deliberate choice per `
 **🚀 Go live:** [`docs/deployment/GO-LIVE.md`](docs/deployment/GO-LIVE.md) — `make prod-init` → fill in `.env.prod` → `make prod-check` → `make prod-deploy` (HTTPS, smoke test and all).
 
 **📘 Full runbook: [`docs/deployment/PRODUCTION.md`](docs/deployment/PRODUCTION.md)** — secrets setup, first deploy, verification, HTTPS, Razorpay dashboard setup, redeploys, rollback.
+**🧭 Production operations: [`docs/deployment/OPERATIONS.md`](docs/deployment/OPERATIONS.md)** — operations URLs, access layers, PostgreSQL/Redis administration, Grafana/Prometheus checks, redeploys, VM stop vs suspend, backups and recovery.
 **🔒 Security posture and what is deliberately not fixed: [`SECURITY.md`](SECURITY.md)** — read it before real customers are on.
 
 ```bash
