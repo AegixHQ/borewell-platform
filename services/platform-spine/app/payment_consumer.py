@@ -139,6 +139,36 @@ def advance_to_payment_if_ready(db, job) -> bool:
     return True
 
 
+
+def close_completed_jobs_without_payment(db=None) -> int:
+    """Move already-completed jobs out of the retired payment stage.
+
+    This is safe because it requires a durable job-completion record and does
+    not create a payment receipt or alter any payment-data records.
+    """
+    if payments_enabled():
+        return 0
+    owns_session = db is None
+    if owns_session:
+        db = SessionLocal()
+    try:
+        jobs = (
+            db.query(Job)
+            .join(JobCompletion, JobCompletion.job_id == Job.id)
+            .filter(Job.status == "completion")
+            .all()
+        )
+        for job in jobs:
+            job.status = "service_history"
+        if jobs:
+            db.commit()
+        logger.info("closed %s completed jobs without payment", len(jobs))
+        return len(jobs)
+    finally:
+        if owns_session:
+            db.close()
+
+
 def _listen_loop():
     import redis
 
