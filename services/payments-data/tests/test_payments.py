@@ -259,3 +259,12 @@ def test_quotation_access_denied_returns_403_not_502(client_factory):
     )
     assert resp.status_code == 403
     assert resp.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_new_payment_creation_is_suspended_when_feature_is_off(client, monkeypatch):
+    monkeypatch.setenv("PAYMENTS_ENABLED", "0")
+    resp = client.post(
+        "/v1/payments", json=_payment_payload(), headers={"Authorization": f"Bearer {CUST_TOKEN}"}
+    )
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "PAYMENTS_SUSPENDED"
