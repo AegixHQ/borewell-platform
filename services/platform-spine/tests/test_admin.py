@@ -24,10 +24,8 @@ def _register(client, email, role):
     )
     if role == "contractor":
         assert resp.status_code == 202, resp.text
-        from app.models import User
-        with client.test_session_local() as db:
-            db.query(User).filter_by(email=email).one().approval_status = "active"
-            db.commit()
+        from tests.conftest import approve_test_contractor
+        approve_test_contractor(client, email)
     else:
         assert resp.status_code == 201, resp.text
     return _login(client, email)
