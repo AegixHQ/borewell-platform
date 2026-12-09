@@ -52,6 +52,7 @@ async def _lifespan(_app: FastAPI):
     # form, which does trigger this - confirmed by running the real test
     # suite, not assumed).
     payment_consumer.start()
+    payment_consumer.close_completed_jobs_without_payment()
     # Create the first admin out-of-band (no-op unless both env vars are set) -
     # public registration cannot create one. See app/bootstrap.py.
     bootstrap.bootstrap_admin_from_env()
