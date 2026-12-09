@@ -370,8 +370,16 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
 
     if user is not None:
         if user.role == "contractor" and user.approval_status != "active":
-            code = "CONTRACTOR_APPLICATION_REJECTED" if user.approval_status == "rejected" else "CONTRACTOR_PENDING_APPROVAL"
-            message = "This contractor application was rejected." if user.approval_status == "rejected" else "Your contractor application is awaiting admin approval."
+            code = (
+            "CONTRACTOR_APPLICATION_REJECTED"
+            if user.approval_status == "rejected"
+            else "CONTRACTOR_PENDING_APPROVAL"
+        )
+            message = (
+            "This contractor application was rejected."
+            if user.approval_status == "rejected"
+            else "Your contractor application is awaiting admin approval."
+        )
             raise HTTPException(status_code=403, detail={"code": code, "message": message})
         if linked_now:
             # A password account made with this email may have been created by
@@ -415,7 +423,13 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
         )
     db.refresh(user)
     if user.role == "contractor":
-        return JSONResponse(status_code=202, content={"application_status": "pending", "message": "Your contractor application is awaiting admin approval."})
+        return JSONResponse(
+            status_code=202,
+            content={
+                "application_status": "pending",
+                "message": "Your contractor application is awaiting admin approval.",
+            },
+        )
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role, new_account=True)
 
@@ -536,9 +550,19 @@ def approve_contractor_application(
 def reject_contractor_application(
     user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))
 ):
-    user = db.query(models.User).filter(models.User.id == str(user_id), models.User.role == "contractor").first()
+    user = (
+        db.query(models.User)
+        .filter(models.User.id == str(user_id), models.User.role == "contractor")
+        .first()
+    )
     if user is None or user.approval_status != "pending":
-        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Pending contractor application not found."})
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "APPLICATION_NOT_FOUND",
+                "message": "Pending contractor application not found.",
+            },
+        )
     user.approval_status = "rejected"
     db.commit()
     db.refresh(user)
