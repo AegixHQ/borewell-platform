@@ -127,6 +127,7 @@ Single-VM deployment via `docker-compose.prod.yml` — a deliberate choice per `
 **🚀 Go live:** [`docs/deployment/GO-LIVE.md`](docs/deployment/GO-LIVE.md) — `make prod-init` → fill in `.env.prod` → `make prod-check` → `make prod-deploy` (HTTPS, smoke test and all).
 
 **📘 Full runbook: [`docs/deployment/PRODUCTION.md`](docs/deployment/PRODUCTION.md)** — secrets setup, first deploy, verification, HTTPS, Razorpay dashboard setup, redeploys, rollback.
+**🧭 Production operations: [`docs/deployment/OPERATIONS.md`](docs/deployment/OPERATIONS.md)** — operations URLs, access layers, PostgreSQL/Redis administration, Grafana/Prometheus checks, redeploys, VM stop vs suspend, backups and recovery.
 **🔒 Security posture and what is deliberately not fixed: [`SECURITY.md`](SECURITY.md)** — read it before real customers are on.
 
 ```bash
