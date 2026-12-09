@@ -6,7 +6,7 @@ info:
 paths:
   /v1/auth/register:
     post:
-      summary: Register a new user and receive a JWT
+      summary: Register a customer/resource owner and receive a JWT, or submit a contractor application for admin approval.
       requestBody:
         content:
           application/json:
@@ -20,14 +20,23 @@ paths:
                 role: { type: string, enum: [customer, contractor, resource_owner], default: customer, description: "admin cannot be self-registered; it is created out-of-band (services/platform-spine/app/bootstrap.py)" }
       responses:
         '201':
-          description: Registered
+          description: Customer/resource-owner account registered and authenticated
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   access_token: { type: string }
-                  role: { type: string, enum: [customer, contractor, admin, resource_owner] }
+                  role: { type: string, enum: [customer, resource_owner] }
+        '202':
+          description: Contractor application submitted; no access token is issued until an admin approves it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  role: { type: string, enum: [contractor] }
+                  status: { type: string, enum: [pending] }
         '409':
           description: Email already registered
         '403':
@@ -44,9 +53,10 @@ paths:
         issuer, expiry, verified email). Existing account: signs in (role
         ignored). No account: creates one with the given role, or answers 409
         ROLE_REQUIRED. Contractor sign-up honours
-        ALLOW_PUBLIC_CONTRACTOR_REGISTRATION. Admin accounts cannot use this
-        route. First Google sign-in to an existing password account links it
-        and retires the old password. Rate limited like login.
+        ALLOW_PUBLIC_CONTRACTOR_REGISTRATION and creates a pending application;
+        no access token is issued until an admin approves it. Admin accounts
+        cannot use this route. First Google sign-in to an existing password
+        account links it and retires the old password. Rate limited like login.
       requestBody:
         required: true
         content:
@@ -59,7 +69,7 @@ paths:
                 role: { type: string, enum: [customer, contractor, resource_owner], description: "Only used when creating a new account" }
       responses:
         '200':
-          description: Signed in (new_account is true when this call created the account)
+          description: Signed in (new_account is true when this call created an active account)
           content:
             application/json:
               schema:
@@ -68,6 +78,7 @@ paths:
                   access_token: { type: string }
                   role: { type: string }
                   new_account: { type: boolean }
+        '202': { description: Contractor application submitted; no access token is issued until an admin approves it. Response contains role=contractor and status=pending. }
         '401': { description: Google token failed verification (INVALID_GOOGLE_TOKEN) }
         '403': { description: "Admin account (ADMIN_GOOGLE_SIGNIN_DISABLED) or contractor sign-up closed (CONTRACTOR_REGISTRATION_CLOSED)" }
         '409': { description: "No account yet and no role given (ROLE_REQUIRED), email linked to another Google account (GOOGLE_ACCOUNT_MISMATCH), or email taken (EMAIL_TAKEN)" }
@@ -213,6 +224,46 @@ paths:
         '403': { description: Caller is not an admin }
         '409': { description: EMAIL_TAKEN - an account with this email already exists (case-insensitive) }
         '422': { description: Malformed email, weak password, bad phone, or an unexpected field such as role }
+  /v1/admin/contractor-applications:
+    get:
+      summary: List contractor applications awaiting admin review (admin only).
+      responses:
+        '200':
+          description: Pending contractor applications, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UserSummary' }
+        '403': { description: Caller is not an admin }
+  /v1/admin/contractor-applications/{user_id}/approve:
+    post:
+      summary: Approve a pending contractor application (admin only). Enables contractor sign-in and access.
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Contractor application approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSummary' }
+        '403': { description: Caller is not an admin }
+        '404': { description: No pending contractor application with this ID }
+        '409': { description: Application is no longer pending }
+  /v1/admin/contractor-applications/{user_id}/reject:
+    post:
+      summary: Reject a pending contractor application (admin only). Rejected applicants cannot sign in as contractors.
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Contractor application rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSummary' }
+        '403': { description: Caller is not an admin }
+        '404': { description: No pending contractor application with this ID }
+        '409': { description: Application is no longer pending }
   /v1/admin/users:
     get:
       summary: Every account, newest first (admin only). Never includes password hashes.
@@ -355,6 +406,7 @@ components:
         email: { type: string, format: email }
         phone: { type: string, nullable: true }
         role: { type: string, enum: [customer, contractor, admin, resource_owner] }
+        status: { type: string, enum: [pending, active, rejected], description: "Account approval state. Existing accounts are active; new public contractor applications start pending." }
         created_at: { type: string, format: date-time, nullable: true }
     JobCompletionRecord:
       type: object
