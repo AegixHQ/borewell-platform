@@ -1,9 +1,15 @@
-.PHONY: up down logs test lint lint-frontend lint-app lint-all check-contracts migrate prod-init prod-check prod-deploy prod-smoke prod-contractor prod-backup prod-up prod-down prod-logs
+.PHONY: up down down-volumes logs test lint lint-frontend lint-app lint-all check-contracts migrate prod-init prod-check prod-deploy prod-smoke prod-contractor prod-backup prod-up prod-down prod-logs
 
 up:
 	docker compose up --build -d
 
+# Stop local containers but preserve named volumes and database data.
 down:
+	docker compose down
+
+# Destructive: also removes local named volumes and their database data.
+down-volumes:
+	@echo "Removing local Compose volumes and all data stored in them."
 	docker compose down -v
 
 logs:
