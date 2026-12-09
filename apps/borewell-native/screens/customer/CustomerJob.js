@@ -1,6 +1,6 @@
 /**
  * One borewell, from the customer's side: the quotation, approve or ask for
- * changes, payment, and the final result. Ported from
+ * changes, and the final result. Ported from
  * apps/web-app/src/pages/customer/CustomerJob.jsx - same call sequence,
  * same handling of the expected 404s.
  */
