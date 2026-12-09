@@ -130,7 +130,25 @@ def register_and_login(role, label):
         f"{PLATFORM_SPINE_URL}/v1/auth/register",
         json={"email": email, "password": password, "role": role},
     )
-    _expect(reg, 201, f"register {label} ({role})")
+    if role == "contractor":
+        _expect(reg, 202, f"submit {label} contractor application")
+        admin_token = login_bootstrapped_admin()
+        headers = {"Authorization": f"Bearer {admin_token}"}
+        applications = _request(
+            "GET",
+            f"{PLATFORM_SPINE_URL}/v1/admin/contractor-applications",
+            headers=headers,
+        )
+        _expect(applications, 200, "list contractor applications")
+        application = next(item for item in applications.json() if item["email"] == email)
+        approved = _request(
+            "POST",
+            f"{PLATFORM_SPINE_URL}/v1/admin/contractor-applications/{application['user_id']}/approve",
+            headers=headers,
+        )
+        _expect(approved, 200, "approve integration contractor")
+    else:
+        _expect(reg, 201, f"register {label} ({role})")
 
     login = _request(
         "POST",
@@ -139,7 +157,7 @@ def register_and_login(role, label):
     )
     _expect(login, 200, f"login {label} ({role})")
     token = login.json()["access_token"]
-    print(f"[ok] registered + logged in {label} as {role}")
+    print(f"[ok] registered, approved if required, + logged in {label} as {role}")
     return token
 
 
