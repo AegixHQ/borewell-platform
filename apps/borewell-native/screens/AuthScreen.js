@@ -49,10 +49,15 @@ export default function AuthScreen() {
         phone: registering ? phoneError(phone) : null,
         password: registering ? passwordError(password) : password ? null : "Enter your password.",
       });
-      const { access_token: token } = registering
+      const result = registering
         ? await registerAccount(PLATFORM_SPINE_URL, { email: cleanEmail, password, phone, role })
         : await login(PLATFORM_SPINE_URL, cleanEmail, password);
-      await signIn({ token, email: cleanEmail });
+      if (result.application_status === "pending") {
+        setNotice("Application submitted. You can sign in after an administrator approves your contractor account.");
+        setMode("login");
+        return;
+      }
+      await signIn({ token: result.access_token, email: cleanEmail });
     });
   }
 
@@ -62,10 +67,15 @@ export default function AuthScreen() {
       const google = await getGoogleIdToken();
       if (!google) return; // closed the Google picker - nothing to report
       try {
-        const { access_token: token } = await googleLogin(
+        const result = await googleLogin(
           PLATFORM_SPINE_URL, google.idToken, registering ? role : undefined
         );
-        await signIn({ token, email: google.email });
+        if (result.application_status === "pending") {
+          setNotice("Application submitted. You can sign in after an administrator approves your contractor account.");
+          setMode("login");
+          return;
+        }
+        await signIn({ token: result.access_token, email: google.email });
       } catch (err) {
         if (err.code !== "ROLE_REQUIRED") throw err;
         // First time with this Google account: role is chosen once, here.
