@@ -1,6 +1,6 @@
 # Operations dashboard
 
-The production operations landing page is served at `/ops/`. It links to Grafana and Prometheus and documents the internal application/data services. The dashboard and monitoring UIs share one Traefik BasicAuth gate; Grafana additionally retains its own login.
+The production operations landing page is served at `/ops/`. It links to monitoring and database administration tools. Every tool is routed through the shared Traefik BasicAuth gate.
 
 ## One-time server setup
 
@@ -11,34 +11,52 @@ mkdir -p secrets
 docker run --rm -it httpd:2.4-alpine htpasswd -nB opsadmin
 ```
 
-Enter a strong unique password when prompted. Put the complete output line into:
+Enter a strong unique password. Save the complete output line to `secrets/ops-dashboard.htpasswd` and run `chmod 600 secrets/ops-dashboard.htpasswd`. Do not commit this file.
 
-`secrets/ops-dashboard.htpasswd`
+For an existing installation, RedisInsight uses `JWT_SECRET` as its initial encryption-key fallback. You can create a separate key and add `RI_ENCRYPTION_KEY=<64 hex characters>` to `.env.prod`:
 
-Keep this file private; it is ignored by Git. The username in the output can be changed from `opsadmin`.
+```bash
+openssl rand -hex 32
+```
 
-Then deploy with the existing production wrapper:
+Keep the same key for the lifetime of the RedisInsight data volume. Losing/changing it can make stored RedisInsight credentials unreadable.
+
+## Deploy
 
 ```bash
 make prod-deploy
 ```
 
-Open `https://<PUBLIC_DOMAIN>/ops/`. The browser first prompts for the operations username/password. Grafana then prompts for its separate `admin` login using `GRAFANA_ADMIN_PASSWORD`.
+Open `https://<PUBLIC_DOMAIN>/ops/`. The browser asks for the operations username/password. Grafana keeps its separate `admin` login using `GRAFANA_ADMIN_PASSWORD`.
 
-## URLs
+## Tools
 
 - `/ops/` — operations landing page
-- `/ops/grafana/` — Grafana (same provisioned Borewell overview dashboard)
-- `/ops/prometheus/` — Prometheus targets and PromQL UI
+- `/ops/grafana/` — Grafana service dashboards
+- `/ops/prometheus/` — Prometheus targets and PromQL
+- `/ops/db/` — Adminer for PostgreSQL
+- `/ops/redis/` — RedisInsight, preconfigured to connect to the internal Redis service
 
-## Database and Redis access
+### PostgreSQL
 
-PostgreSQL and Redis remain on the private Docker network and are not published through Traefik. This is intentional: the operations page identifies them, but does not provide a public SQL console. For direct database work, use a controlled server-side session; never publish ports 5432 or 6379 to the internet.
+Adminer supports all four database containers. On its login screen choose PostgreSQL and enter one of these Docker hostnames:
+
+- `postgres-platform-spine` — database `platform_spine`
+- `postgres-quotation` — database `quotation`
+- `postgres-resource-network` — database `resource_network`
+- `postgres-payments-data` — database `payments_data`
+
+Username is `borewell`; the password is the existing `POSTGRES_PASSWORD` in `.env.prod`. Adminer does not receive or store that password from the environment.
+
+### Redis
+
+RedisInsight is preconfigured for host `redis`, port `6379`, database 0. Redis currently has no password configured in this stack. Access to its browser interface is protected by the operations BasicAuth gateway and its container has no published host port.
 
 ## Security
 
-- Do not commit `secrets/ops-dashboard.htpasswd`.
-- Use a unique long password; do not reuse the Grafana password.
-- The operations UI and both monitoring interfaces are protected by Traefik BasicAuth.
-- Keep Grafana's own authentication enabled.
-- Do not expose PostgreSQL or Redis ports publicly.
+- The dashboard, Grafana, Prometheus, Adminer and RedisInsight are behind Traefik BasicAuth.
+- Grafana has its own login as a second layer.
+- Adminer requires the PostgreSQL credentials on its login page.
+- RedisInsight has no built-in login in its Docker image; do not publish its port or bypass the Traefik BasicAuth route.
+- PostgreSQL and Redis ports remain private. Never publish 5432 or 6379 to the public internet.
+- Direct database edits can permanently alter production records. Take a backup before destructive SQL or schema changes.

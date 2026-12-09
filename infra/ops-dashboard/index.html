@@ -19,6 +19,8 @@ main{max-width:1120px;margin:auto;padding:44px 28px 64px}.top{display:flex;align
 <section class="section"><div class="section-head"><h3>Monitoring</h3><span class="hint">Live metrics and diagnostics</span></div><div class="grid">
 <a class="tile" href="/ops/grafana/"><div class="tile-top"><span class="glyph">G</span><span class="arrow">↗</span></div><strong>Grafana</strong><p>Service health, request rates, errors and latency dashboards.</p></a>
 <a class="tile" href="/ops/prometheus/"><div class="tile-top"><span class="glyph">P</span><span class="arrow">↗</span></div><strong>Prometheus</strong><p>Raw metrics, targets and PromQL queries.</p></a>
+<a class="tile" href="/ops/db/"><div class="tile-top"><span class="glyph">SQL</span><span class="arrow">↗</span></div><strong>PostgreSQL · Adminer</strong><p>Manage all four databases, inspect tables and run SQL queries.</p></a>
+<a class="tile" href="/ops/redis/"><div class="tile-top"><span class="glyph">R</span><span class="arrow">↗</span></div><strong>RedisInsight</strong><p>Browse Redis keys, inspect values and use the command workbench.</p></a>
 </div></section>
 <section class="section"><div class="section-head"><h3>Application services</h3><span class="hint">Internal Docker network</span></div><div class="grid">
 <div class="tile"><div class="tile-top"><span class="glyph">01</span><span class="private">Private API</span></div><strong>Platform Spine</strong><p>Authentication, users and job lifecycle.</p></div>
@@ -31,6 +33,6 @@ main{max-width:1120px;margin:auto;padding:44px 28px 64px}.top{display:flex;align
 <div class="tile"><div class="tile-top"><span class="glyph">R</span><span class="private">Private</span></div><strong>Redis</strong><p>Internal cache and event coordination.</p></div>
 <div class="tile"><div class="tile-top"><span class="glyph">⇄</span><span class="private">Gateway</span></div><strong>Traefik</strong><p>HTTPS entry point and routing for application and admin tools.</p></div>
 </div></section>
-<div class="note"><strong>Database safety:</strong> PostgreSQL and Redis are intentionally not exposed as public web services. Use a secured server-side database session for direct administration; do not open database ports to the internet.</div>
+<div class="note"><strong>Database safety:</strong> Database tools are available only through this authenticated HTTPS gateway. PostgreSQL and Redis ports remain private; do not expose ports 5432 or 6379 to the internet.</div>
 <footer class="foot"><span>Borewell · Production operations</span><span>Admin access only · HTTPS</span></footer>
 </main></body></html>

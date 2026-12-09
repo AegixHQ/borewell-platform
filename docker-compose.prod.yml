@@ -434,6 +434,44 @@ services:
       - "traefik.http.routers.ops-grafana.middlewares=ops-auth"
       - "traefik.http.services.ops-grafana.loadbalancer.server.port=3000"
 
+  adminer:
+    image: docker.io/library/adminer:6.3.2
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres-platform-spine
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ops-adminer.rule=PathPrefix(`/ops/db`)"
+      - "traefik.http.routers.ops-adminer.middlewares=ops-auth,ops-adminer-strip,ops-adminer-prefix"
+      - "traefik.http.middlewares.ops-adminer-strip.stripprefix.prefixes=/ops/db"
+      # Adminer builds its own links from this prefix. Traefik overwrites
+      # the client-supplied header so an external caller cannot spoof it.
+      - "traefik.http.middlewares.ops-adminer-prefix.headers.customrequestheaders.X-Forwarded-Prefix=/ops/db"
+      - "traefik.http.services.ops-adminer.loadbalancer.server.port=8080"
+
+  redisinsight:
+    image: docker.io/redis/redisinsight:latest
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      RI_PROXY_PATH: /ops/redis
+      RI_APP_PORT: "5540"
+      RI_REDIS_HOST: redis
+      RI_REDIS_PORT: "6379"
+      RI_REDIS_ALIAS: Borewell-Redis
+      RI_ENCRYPTION_KEY: ${RI_ENCRYPTION_KEY:-${JWT_SECRET}}
+    volumes:
+      - redisinsight_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ops-redisinsight.rule=PathPrefix(`/ops/redis`)"
+      - "traefik.http.routers.ops-redisinsight.middlewares=ops-auth"
+      - "traefik.http.services.ops-redisinsight.loadbalancer.server.port=5540"
+
   ops-dashboard:
     image: docker.io/library/nginx:1.27-alpine
     restart: unless-stopped
@@ -454,3 +492,4 @@ volumes:
   pg_payments_data:
   prometheus_data:
   grafana_data:
+  redisinsight_data:
