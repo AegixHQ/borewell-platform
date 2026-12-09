@@ -3,10 +3,8 @@ def _register_and_login(client, email, role):
     registered = client.post("/v1/auth/register", json=register_payload)
     if role == "contractor":
         assert registered.status_code == 202
-        from app.models import User
-        with client.test_session_local() as db:
-            db.query(User).filter_by(email=email).one().approval_status = "active"
-            db.commit()
+        from tests.conftest import approve_test_contractor
+        approve_test_contractor(client, email)
     login_payload = {"email": email, "password": "supersecret123"}
     resp = client.post("/v1/auth/login", json=login_payload)
     return resp.json()["access_token"]
