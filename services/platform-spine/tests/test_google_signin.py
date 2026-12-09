@@ -106,6 +106,12 @@ def test_google_cannot_create_an_admin(client):
     assert resp.status_code == 422
 
 
+def test_contractor_signup_via_google_is_pending(client):
+    resp = sign_in(client, id_token(), role="contractor")
+    assert resp.status_code == 202
+    assert resp.json()["application_status"] == "pending"
+
+
 def test_contractor_signup_via_google_respects_the_closed_flag(client, monkeypatch):
     monkeypatch.setenv("ALLOW_PUBLIC_CONTRACTOR_REGISTRATION", "0")
     resp = sign_in(client, id_token(), role="contractor")

@@ -174,6 +174,18 @@ export async function createContractor(platformSpineUrl, token, { email, passwor
   });
 }
 
+export async function listContractorApplications(platformSpineUrl, token) {
+  return request(platformSpineUrl, "/v1/admin/contractor-applications", { token });
+}
+
+export async function approveContractorApplication(platformSpineUrl, token, userId) {
+  return request(platformSpineUrl, `/v1/admin/contractor-applications/${userId}/approve`, { method: "POST", token });
+}
+
+export async function rejectContractorApplication(platformSpineUrl, token, userId) {
+  return request(platformSpineUrl, `/v1/admin/contractor-applications/${userId}/reject`, { method: "POST", token });
+}
+
 // --- quotation: pricing rules (contractor only) ---
 
 export async function upsertPricingRule(quotationUrl, token, rule) {

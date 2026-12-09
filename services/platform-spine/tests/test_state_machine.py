@@ -37,3 +37,12 @@ def test_terminal_state_has_no_next():
 def test_every_non_terminal_state_has_exactly_one_next():
     for i, state in enumerate(STATE_ORDER[:-1]):
         assert next_allowed_state(state) == STATE_ORDER[i + 1]
+
+
+def test_completion_can_skip_payment_when_payments_are_suspended():
+    validate_transition("completion", "service_history", payments_enabled=False)
+
+
+def test_completion_cannot_skip_payment_when_payments_are_enabled():
+    with pytest.raises(InvalidTransitionError):
+        validate_transition("completion", "service_history", payments_enabled=True)

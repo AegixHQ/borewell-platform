@@ -2,14 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   PLATFORM_SPINE_URL,
   QUOTATION_URL,
-  PAYMENTS_URL,
   createJob,
   getJob,
   getLatestQuotationForJob,
   approveQuotation,
   rejectQuotation,
-  createPayment,
-  getPayment,
 } from "shared-ui";
 
 const JOB_TYPES = [
@@ -18,15 +15,13 @@ const JOB_TYPES = [
   { value: "commercial", label: "Commercial" },
 ];
 
-// UI/UX doc section 3: Home -> Request flow (Location -> Quote -> Approve -> Pay),
-// then Job Tracking. One screen at a time, driven by internal step state -
+// Customer flow: Location -> Quote -> Approval -> Job Tracking. One screen at a time, driven by internal step state -
 // no router library, matching Architecture doc section 3's "keep it simple"
 // call for this app's scale.
 const STEPS = {
   LOCATION: "location",
   WAITING_FOR_QUOTE: "waiting_for_quote",
   QUOTATION: "quotation",
-  PAYMENT: "payment",
   TRACKING: "tracking",
 };
 
@@ -36,7 +31,7 @@ const STEPS = {
 const JOB_LIFECYCLE = [
   "lead", "site_location", "requirement", "estimation", "price_calculation",
   "quotation", "customer_approval", "booking", "resource_allocation",
-  "drilling", "progress", "completion", "payment", "service_history",
+  "drilling", "progress", "completion", "service_history",
 ];
 
 function formatInr(amountString) {
@@ -52,7 +47,6 @@ export default function CustomerDashboard({ session }) {
   const [step, setStep] = useState(STEPS.LOCATION);
   const [job, setJob] = useState(null);
   const [quotation, setQuotation] = useState(null);
-  const [payment, setPayment] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -117,7 +111,8 @@ export default function CustomerDashboard({ session }) {
     try {
       const approved = await approveQuotation(QUOTATION_URL, session.token, quotation.quotation_id);
       setQuotation(approved);
-      setStep(STEPS.PAYMENT);
+      setStep(STEPS.TRACKING);
+      startPollingJobStatus(job.job_id);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -143,33 +138,6 @@ export default function CustomerDashboard({ session }) {
     }
   }
 
-  async function handlePay() {
-    setError(null);
-    setBusy(true);
-    try {
-      // idempotency_key generated once per pay attempt, per FR-PAY-02 - a
-      // double-click or retry reuses this same key rather than minting a
-      // new one, so payments-data's idempotency check (FR-PAY-03) can
-      // actually do its job. crypto.randomUUID() is available in every
-      // browser this app targets (Vite's default modern-browser baseline).
-      const idempotencyKey =
-        payment?.idempotency_key || `web-${job.job_id}-${crypto.randomUUID()}`;
-      const created = await createPayment(PAYMENTS_URL, session.token, {
-        jobId: job.job_id,
-        quotationId: quotation.quotation_id,
-        amount: quotation.total_estimate,
-        idempotencyKey,
-      });
-      setPayment(created);
-      setStep(STEPS.TRACKING);
-      startPollingJobStatus(job.job_id);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function startPollingJobStatus(jobId) {
     clearInterval(pollRef.current);
     pollRef.current = setInterval(async () => {
@@ -184,19 +152,6 @@ export default function CustomerDashboard({ session }) {
         void err;
       }
     }, 6000);
-  }
-
-  async function refreshPaymentStatus() {
-    if (!payment) return;
-    setBusy(true);
-    try {
-      const updated = await getPayment(PAYMENTS_URL, session.token, payment.payment_id);
-      setPayment(updated);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
   }
 
   return (
@@ -234,17 +189,8 @@ export default function CustomerDashboard({ session }) {
         />
       )}
 
-      {step === STEPS.PAYMENT && quotation && (
-        <PaymentScreen quotation={quotation} onPay={handlePay} busy={busy} />
-      )}
-
       {step === STEPS.TRACKING && job && (
-        <JobTrackingScreen
-          job={job}
-          payment={payment}
-          onRefreshPayment={refreshPaymentStatus}
-          busy={busy}
-        />
+        <JobTrackingScreen job={job} />
       )}
     </div>
   );
@@ -374,7 +320,7 @@ function QuotationDisplayScreen({ quotation, onApprove, onRequestChanges, busy }
 
       <div style={{ display: "flex", gap: 8 }}>
         <button onClick={onApprove} disabled={busy}>
-          {busy ? "Please wait..." : "Approve & Pay"}
+          {busy ? "Please wait..." : "Approve quotation"}
         </button>
         <button onClick={onRequestChanges} disabled={busy}>
           Request Changes
@@ -384,29 +330,8 @@ function QuotationDisplayScreen({ quotation, onApprove, onRequestChanges, busy }
   );
 }
 
-function PaymentScreen({ quotation, onPay, busy }) {
-  return (
-    <div>
-      <h2>Payment</h2>
-      <p>
-        Amount due: <strong>{formatInr(quotation.total_estimate)}</strong>
-      </p>
-      <p style={{ fontSize: 13, color: "#555" }}>
-        A real payment gateway is not wired up yet (RFC 0001 section 7 open
-        decision - Razorpay is the current front-runner for India). Confirming
-        this payment right now creates a real, correctly-priced payment
-        record that stays &quot;pending&quot; until that gateway integration lands and
-        actually confirms it - it will not silently show as paid.
-      </p>
-      <button onClick={onPay} disabled={busy}>
-        {busy ? "Processing..." : "Pay Now"}
-      </button>
-    </div>
-  );
-}
-
-function JobTrackingScreen({ job, payment, onRefreshPayment, busy }) {
-  const currentIndex = JOB_LIFECYCLE.indexOf(job.status);
+function JobTrackingScreen({ job }) {
+  const currentIndex = JOB_LIFECYCLE.indexOf(job.status === "payment" ? "service_history" : job.status);
   return (
     <div>
       <h2>Job Tracking</h2>
@@ -427,18 +352,6 @@ function JobTrackingScreen({ job, payment, onRefreshPayment, busy }) {
         ))}
       </ol>
 
-      {payment && (
-        <div style={{ marginTop: 16, borderTop: "1px solid #ddd", paddingTop: 12 }}>
-          <p>
-            Payment status: <strong>{payment.status}</strong>
-          </p>
-          {payment.status === "pending" && (
-            <button onClick={onRefreshPayment} disabled={busy}>
-              {busy ? "Checking..." : "Check Payment Status"}
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

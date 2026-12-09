@@ -17,19 +17,14 @@ import { StyleSheet, Text, View } from "react-native";
 //    (UI/UX doc section 7 - this is a required element in every prior
 //    version of this app, not optional polish)
 // 4. Approve (approveQuotation()) or Request Changes (rejectQuotation())
-// 5. Payment - createPayment(), then Razorpay Checkout (see
-//    services/payments-data/app/gateway/razorpay_client.py on the
-//    backend for what create-order/webhook expect - the native
-//    equivalent of Razorpay's web Checkout.js is their React Native SDK,
-//    a separate integration not yet started here)
-// 6. Job Tracking - poll getJob(), show the RFC 0001 section 8 lifecycle
+// 5. Job Tracking - poll getJob(), show the RFC 0001 section 8 lifecycle
 export default function CustomerDashboard({ session }) {
   return (
     <View style={styles.container}>
       <Text style={styles.heading}>Customer Dashboard</Text>
       <Text style={styles.subtext}>Signed in as {session.email}</Text>
       <Text style={styles.body}>
-        Location entry, quotation review, payment, and job tracking screens
+        Location entry, quotation review, and job tracking screens
         are not built yet. This screen proves login + role-based routing
         work end to end against the real backend.
       </Text>

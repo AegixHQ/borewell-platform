@@ -22,10 +22,14 @@ MOCK_PATCH = "app.quotation_client.fetch_approved_quotation"
 
 
 def _register_and_login(client, email, role):
-    client.post(
+    registered = client.post(
         "/v1/auth/register",
         json={"email": email, "password": "pass12345678", "role": role},
     )
+    if role == "contractor":
+        assert registered.status_code == 202
+        from tests.conftest import approve_test_contractor
+        approve_test_contractor(client, email)
     resp = client.post("/v1/auth/login", json={"email": email, "password": "pass12345678"})
     return resp.json()["access_token"]
 

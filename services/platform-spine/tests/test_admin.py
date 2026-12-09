@@ -22,8 +22,13 @@ def _register(client, email, role):
     resp = client.post(
         "/v1/auth/register", json={"email": email, "password": PASSWORD, "role": role}
     )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["access_token"]
+    if role == "contractor":
+        assert resp.status_code == 202, resp.text
+        from tests.conftest import approve_test_contractor
+        approve_test_contractor(client, email)
+    else:
+        assert resp.status_code == 201, resp.text
+    return _login(client, email)
 
 
 @pytest.fixture()

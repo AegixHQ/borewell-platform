@@ -18,15 +18,80 @@ def test_register_duplicate_email_rejected(client):
     assert second.json()["error"]["code"] == "EMAIL_TAKEN"
 
 
-def test_login_with_correct_credentials(client):
-    client.post(
+def test_contractor_registration_waits_for_admin_approval(client):
+    registered = client.post(
         "/v1/auth/register",
         json={"email": "a@example.com", "password": "supersecret123", "role": "contractor"},
     )
-    login_payload = {"email": "a@example.com", "password": "supersecret123"}
-    resp = client.post("/v1/auth/login", json=login_payload)
-    assert resp.status_code == 200
-    assert resp.json()["role"] == "contractor"
+    assert registered.status_code == 202
+    assert registered.json()["application_status"] == "pending"
+    assert "access_token" not in registered.json()
+
+    login = client.post(
+        "/v1/auth/login", json={"email": "a@example.com", "password": "supersecret123"}
+    )
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "CONTRACTOR_PENDING_APPROVAL"
+
+    from app.bootstrap import ensure_user
+    with client.test_session_local() as db:
+        ensure_user(db, "admin@example.com", "admin-password-123", "admin")
+    admin_login = client.post(
+        "/v1/auth/login",
+        json={"email": "admin@example.com", "password": "admin-password-123"},
+    )
+    admin = admin_login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {admin}"}
+    applications = client.get("/v1/admin/contractor-applications", headers=headers)
+    assert applications.status_code == 200
+    user_id = applications.json()[0]["user_id"]
+    approved = client.post(
+        f"/v1/admin/contractor-applications/{user_id}/approve", headers=headers
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "active"
+
+    login = client.post(
+        "/v1/auth/login", json={"email": "a@example.com", "password": "supersecret123"}
+    )
+    assert login.status_code == 200
+    assert login.json()["role"] == "contractor"
+
+
+
+def test_contractor_application_can_be_rejected(client):
+    registered = client.post(
+        "/v1/auth/register",
+        json={"email": "reject-me@example.com", "password": "supersecret123", "role": "contractor"},
+    )
+    assert registered.status_code == 202
+
+    from app.bootstrap import ensure_user
+
+    with client.test_session_local() as db:
+        ensure_user(db, "admin-reject@example.com", "admin-password-123", "admin")
+    admin = client.post(
+        "/v1/auth/login",
+        json={"email": "admin-reject@example.com", "password": "admin-password-123"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {admin}"}
+    applications = client.get("/v1/admin/contractor-applications", headers=headers)
+    application = next(
+        item for item in applications.json() if item["email"] == "reject-me@example.com"
+    )
+    rejected = client.post(
+        f"/v1/admin/contractor-applications/{application['user_id']}/reject",
+        headers=headers,
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+
+    login = client.post(
+        "/v1/auth/login",
+        json={"email": "reject-me@example.com", "password": "supersecret123"},
+    )
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "CONTRACTOR_APPLICATION_REJECTED"
 
 
 def test_login_wrong_password_rejected(client):

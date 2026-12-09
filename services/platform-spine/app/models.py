@@ -35,6 +35,7 @@ class User(Base):
     phone = Column(String, nullable=True)
     password_hash = Column(String, nullable=False)
     role = Column(SAEnum(*ROLES, name="user_role"), nullable=False)
+    approval_status = Column(String(16), nullable=False, default="active", server_default="active")
     # Google's stable account ID ("sub"), set the first time this user signs
     # in with Google. Null for accounts that have only ever used a password.
     google_sub = Column(String, unique=True, nullable=True, index=True)

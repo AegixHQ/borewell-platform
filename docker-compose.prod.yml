@@ -206,6 +206,7 @@ services:
       DATABASE_URL: postgresql://borewell:${POSTGRES_PASSWORD}@postgres-platform-spine:5432/platform_spine
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET}
+      PAYMENTS_ENABLED: ${PAYMENTS_ENABLED:-0}
       JWT_EXPIRY_MINUTES: "60"
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}}
       # The interactive docs publish the whole API surface; keep them off in production.
@@ -220,12 +221,9 @@ services:
       # X-Forwarded-For). Turn it on only when ALL traffic comes through
       # Traefik - otherwise every user shares the gateway's IP.
       RATE_LIMIT_TRUST_FORWARDED_FOR: ${RATE_LIMIT_TRUST_FORWARDED_FOR:-0}
-      # A contractor can read every customer's jobs and payments, so public
-      # sign-up for that role is CLOSED by default in production. Create the
-      # pilot contractor with: docker compose -f docker-compose.prod.yml exec -it \
-      #   platform-spine python -m app.bootstrap create-user --role contractor --email <email>
-      # (or set this to 1 just long enough for them to register, then back to 0).
-      ALLOW_PUBLIC_CONTRACTOR_REGISTRATION: ${ALLOW_PUBLIC_CONTRACTOR_REGISTRATION:-0}
+      # Public contractor sign-ups create pending applications only. They
+      # receive no access token until an admin approves them in the app.
+      ALLOW_PUBLIC_CONTRACTOR_REGISTRATION: ${ALLOW_PUBLIC_CONTRACTOR_REGISTRATION:-1}
       # Empty = Google sign-in off (POST /v1/auth/google answers 503).
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
     ports:
@@ -323,12 +321,13 @@ services:
       DATABASE_URL: postgresql://borewell:${POSTGRES_PASSWORD}@postgres-payments-data:5432/payments_data
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET}
+      PAYMENTS_ENABLED: ${PAYMENTS_ENABLED:-0}
       QUOTATION_SERVICE_URL: http://quotation:8000
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}}
       # The interactive docs publish the whole API surface; keep them off in production.
       ENABLE_API_DOCS: "0"
-      # All three blank = cash-only: create-order answers 502 and the app
-      # offers cash instead. `make prod-check` insists on all-or-none.
+      # New payment creation and both payment methods stay disabled by
+      # default. Keep gateway credentials for historical settlement/webhooks.
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}

@@ -45,6 +45,10 @@ logger = logging.getLogger(__name__)
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
+
+def payments_enabled() -> bool:
+    return os.getenv("PAYMENTS_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
+
 # Module-level so tests can call this directly without starting a real
 # background thread/Redis connection - same "no module-level Redis
 # client" discipline as events.py, applied to the consumer side too.
@@ -118,12 +122,51 @@ def advance_to_payment_if_ready(db, job) -> bool:
     if job.status != "completion":
         return False
     has_completion = db.query(JobCompletion.id).filter(JobCompletion.job_id == job.id).first()
-    has_receipt = db.query(PaymentReceipt.id).filter(PaymentReceipt.job_id == job.id).first()
-    if not (has_completion and has_receipt):
+    if not has_completion:
         return False
-    job.status = "payment"
+
+    if payments_enabled():
+        has_receipt = db.query(PaymentReceipt.id).filter(PaymentReceipt.job_id == job.id).first()
+        if not has_receipt:
+            return False
+        job.status = "payment"
+    else:
+        # Payment is suspended. Close the completed job without inventing a
+        # payment receipt or marking it as paid.
+        job.status = "service_history"
+
     db.commit()
     return True
+
+
+
+def close_completed_jobs_without_payment(db=None) -> int:
+    """Move already-completed jobs out of the retired payment stage.
+
+    This is safe because it requires a durable job-completion record and does
+    not create a payment receipt or alter any payment-data records.
+    """
+    if payments_enabled():
+        return 0
+    owns_session = db is None
+    if owns_session:
+        db = SessionLocal()
+    try:
+        jobs = (
+            db.query(Job)
+            .join(JobCompletion, JobCompletion.job_id == Job.id)
+            .filter(Job.status == "completion")
+            .all()
+        )
+        for job in jobs:
+            job.status = "service_history"
+        if jobs:
+            db.commit()
+        logger.info("closed %s completed jobs without payment", len(jobs))
+        return len(jobs)
+    finally:
+        if owns_session:
+            db.close()
 
 
 def _listen_loop():
@@ -165,6 +208,9 @@ def start():
     """Called once from main.py's startup event. Idempotent - calling
     twice (e.g. in a test) does not start a second thread."""
     global _subscriber_thread
+    if not payments_enabled():
+        logger.info("payment consumer disabled because PAYMENTS_ENABLED is false")
+        return
     if _subscriber_thread is not None:
         return
     _subscriber_thread = threading.Thread(target=_listen_loop, daemon=True)

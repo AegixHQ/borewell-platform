@@ -39,6 +39,9 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
+    env:
+      # This workflow validates the retained payment flow; production is disabled separately.
+      PAYMENTS_ENABLED: "1"
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

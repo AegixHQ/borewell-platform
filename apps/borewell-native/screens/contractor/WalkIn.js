@@ -3,7 +3,7 @@
  * no account and no app. The contractor takes their name and number, pins the
  * site and picks the job type; the server opens the job under a customer id
  * that belongs to no account. From the job screen the contractor then quotes,
- * approves for the customer (after they agree) and records the cash.
+ * approves for the customer after they agree.
  * Same site-picking flow as customer/NewRequest.js.
  */
 import { useState } from "react";
@@ -71,7 +71,7 @@ export default function WalkIn() {
     <Screen>
       <PageHeader
         title="New walk-in job"
-        subtitle="For a customer who is with you and has no account. You will quote, approve and take payment for them."
+        subtitle="For a customer who is with you and has no account. You can prepare and approve their quotation here."
       />
 
       <Card>

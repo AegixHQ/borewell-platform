@@ -52,6 +52,7 @@ async def _lifespan(_app: FastAPI):
     # form, which does trigger this - confirmed by running the real test
     # suite, not assumed).
     payment_consumer.start()
+    payment_consumer.close_completed_jobs_without_payment()
     # Create the first admin out-of-band (no-op unless both env vars are set) -
     # public registration cannot create one. See app/bootstrap.py.
     bootstrap.bootstrap_admin_from_env()
@@ -227,6 +228,7 @@ def _require_role_open_for_signup(role: str) -> None:
     response_model=schemas.TokenResponse,
     status_code=201,
     dependencies=[Depends(register_rate_limit)],
+    responses={202: {"description": "Contractor application submitted; no access token is issued"}},
 )
 def register(payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
     # A contractor can see every customer's jobs and payments (the MVP data model
@@ -245,6 +247,7 @@ def register(payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
         phone=payload.phone,
         password_hash=hash_password(payload.password),
         role=payload.role,
+        approval_status="pending" if payload.role == "contractor" else "active",
     )
     db.add(user)
     try:
@@ -256,6 +259,14 @@ def register(payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
             detail={"code": "EMAIL_TAKEN", "message": "An account with this email already exists."},
         )
     db.refresh(user)
+    if user.role == "contractor":
+        return JSONResponse(
+            status_code=202,
+            content={
+                "application_status": "pending",
+                "message": "Your contractor application is awaiting admin approval.",
+            },
+        )
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role)
 
@@ -278,6 +289,18 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_CREDENTIALS", "message": "Email or password is incorrect."},
         )
+    if user.role == "contractor" and user.approval_status != "active":
+        code = (
+            "CONTRACTOR_APPLICATION_REJECTED"
+            if user.approval_status == "rejected"
+            else "CONTRACTOR_PENDING_APPROVAL"
+        )
+        message = (
+            "This contractor application was rejected."
+            if user.approval_status == "rejected"
+            else "Your contractor application is awaiting admin approval."
+        )
+        raise HTTPException(status_code=403, detail={"code": code, "message": message})
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role)
 
@@ -286,6 +309,7 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     "/v1/auth/google",
     response_model=schemas.TokenResponse,
     dependencies=[Depends(login_rate_limit)],
+    responses={202: {"description": "Contractor application submitted; no access token is issued"}},
 )
 def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(get_db)):
     """Sign in (or sign up) with a Google ID token. The token is verified
@@ -346,6 +370,18 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
         )
 
     if user is not None:
+        if user.role == "contractor" and user.approval_status != "active":
+            code = (
+            "CONTRACTOR_APPLICATION_REJECTED"
+            if user.approval_status == "rejected"
+            else "CONTRACTOR_PENDING_APPROVAL"
+        )
+            message = (
+            "This contractor application was rejected."
+            if user.approval_status == "rejected"
+            else "Your contractor application is awaiting admin approval."
+        )
+            raise HTTPException(status_code=403, detail={"code": code, "message": message})
         if linked_now:
             # A password account made with this email may have been created by
             # someone who never owned the email (registration does not verify
@@ -375,6 +411,7 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
         password_hash=hash_password(secrets.token_urlsafe(32)),
         role=payload.role,
         google_sub=google_sub,
+        approval_status="pending" if payload.role == "contractor" else "active",
     )
     db.add(user)
     try:
@@ -386,6 +423,14 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
             detail={"code": "EMAIL_TAKEN", "message": "An account with this email already exists."},
         )
     db.refresh(user)
+    if user.role == "contractor":
+        return JSONResponse(
+            status_code=202,
+            content={
+                "application_status": "pending",
+                "message": "Your contractor application is awaiting admin approval.",
+            },
+        )
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role, new_account=True)
 
@@ -399,6 +444,7 @@ def _user_to_summary(user: models.User) -> schemas.UserSummary:
         email=user.email,
         phone=user.phone,
         role=user.role,
+        status=user.approval_status,
         created_at=user.created_at,
     )
 
@@ -465,6 +511,64 @@ def admin_list_users(
     if limit is not None:
         query = query.offset(offset).limit(limit)
     return [_user_to_summary(u) for u in query.all()]
+
+
+@app.get("/v1/admin/contractor-applications", response_model=list[schemas.UserSummary])
+def list_contractor_applications(
+    db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))
+):
+    applications = db.query(models.User).filter(
+        models.User.role == "contractor", models.User.approval_status == "pending"
+    ).order_by(models.User.created_at.asc()).all()
+    return [_user_to_summary(user) for user in applications]
+
+
+@app.post("/v1/admin/contractor-applications/{user_id}/approve", response_model=schemas.UserSummary)
+def approve_contractor_application(
+    user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))
+):
+    user = (
+        db.query(models.User)
+        .filter(models.User.id == str(user_id), models.User.role == "contractor")
+        .first()
+    )
+    if user is None or user.approval_status != "pending":
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "APPLICATION_NOT_FOUND",
+                "message": "Pending contractor application not found.",
+            },
+        )
+    user.approval_status = "active"
+    db.commit()
+    db.refresh(user)
+    logger.info("admin.contractor_approved admin=%s user_id=%s", claims["sub"], user.id)
+    return _user_to_summary(user)
+
+
+@app.post("/v1/admin/contractor-applications/{user_id}/reject", response_model=schemas.UserSummary)
+def reject_contractor_application(
+    user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))
+):
+    user = (
+        db.query(models.User)
+        .filter(models.User.id == str(user_id), models.User.role == "contractor")
+        .first()
+    )
+    if user is None or user.approval_status != "pending":
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "APPLICATION_NOT_FOUND",
+                "message": "Pending contractor application not found.",
+            },
+        )
+    user.approval_status = "rejected"
+    db.commit()
+    db.refresh(user)
+    logger.info("admin.contractor_rejected admin=%s user_id=%s", claims["sub"], user.id)
+    return _user_to_summary(user)
 
 
 def _job_to_response(job: models.Job) -> schemas.JobResponse:
@@ -609,7 +713,9 @@ def advance_job_status(
             detail={"code": "JOB_NOT_FOUND", "message": "No job with this ID exists."},
         )
     try:
-        validate_transition(job.status, payload.status)
+        validate_transition(
+            job.status, payload.status, payments_enabled=payment_consumer.payments_enabled()
+        )
     except InvalidTransitionError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -815,16 +921,17 @@ def log_job_completion(
         completed_at=completed_at,
     )
 
-    # The customer usually paid long before this point. If that payment was
-    # already received, this is the moment the job becomes ready for "payment".
-    # The completion record above is already durable, so a failure here must
-    # not turn a saved completion into an error response.
+    # With payments enabled, a prior payment receipt advances the job to
+    # "payment". With payments suspended, completion advances directly to
+    # service history without representing the job as paid.
+    # The completion record is already durable; advancement failure must not
+    # turn a saved completion into an error response.
     try:
         if payment_consumer.advance_to_payment_if_ready(db, job):
-            logger.info("job_id=%s advanced to 'payment' on completion logged", job_id)
+            logger.info("job_id=%s advanced after completion logged to %s", job_id, job.status)
     except Exception:
         db.rollback()
-        logger.exception("could not advance job_id=%s to 'payment' after completion", job_id)
+        logger.exception("could not advance job_id=%s after completion", job_id)
 
     return _completion_to_response(completion)
 

@@ -4,7 +4,7 @@
  */
 import { View } from "react-native";
 import {
-  DEMO_MODE, PAYMENTS_URL, PLATFORM_SPINE_URL, QUOTATION_URL, RESOURCE_NETWORK_URL,
+  DEMO_MODE, PLATFORM_SPINE_URL, QUOTATION_URL, RESOURCE_NETWORK_URL,
 } from "../services/platform";
 import { colors } from "../theme";
 import { useSession } from "../lib/session";
@@ -64,8 +64,6 @@ export default function Account() {
             <Body size={13}>{QUOTATION_URL}</Body>
             <Body size={12} muted>Resource network</Body>
             <Body size={13}>{RESOURCE_NETWORK_URL}</Body>
-            <Body size={12} muted>Payments</Body>
-            <Body size={13}>{PAYMENTS_URL}</Body>
           </Inset>
         </Card>
       )}

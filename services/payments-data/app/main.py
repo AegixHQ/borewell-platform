@@ -38,6 +38,18 @@ from app.payments.quotation_client import (
 configure_logging()
 logger = logging.getLogger(__name__)
 
+
+def require_payments_enabled():
+    """Block new payment activity while preserving reads and settlement callbacks."""
+    if os.getenv("PAYMENTS_ENABLED", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "PAYMENTS_SUSPENDED",
+                "message": "New payments are temporarily unavailable.",
+            },
+        )
+
 app = FastAPI(
     title="payments-data",
     version="0.1.0",
@@ -295,7 +307,12 @@ def _checked_quotation(
     return quotation
 
 
-@app.post("/v1/payments", response_model=schemas.PaymentResponse, status_code=201)
+@app.post(
+    "/v1/payments",
+    response_model=schemas.PaymentResponse,
+    status_code=201,
+    dependencies=[Depends(require_payments_enabled)],
+)
 def create_payment(
     payload: schemas.PaymentCreateRequest,
     request: Request,
@@ -392,7 +409,12 @@ def _walk_in_replay(
     return _payment_to_response(existing)
 
 
-@app.post("/v1/payments/walk-in-cash", response_model=schemas.PaymentResponse, status_code=201)
+@app.post(
+    "/v1/payments/walk-in-cash",
+    response_model=schemas.PaymentResponse,
+    status_code=201,
+    dependencies=[Depends(require_payments_enabled)],
+)
 def record_walk_in_cash(
     payload: schemas.PaymentCreateRequest,
     request: Request,
@@ -525,7 +547,11 @@ def list_payments(
     return [_payment_to_response(p) for p in query.order_by(models.Payment.created_at.desc()).all()]
 
 
-@app.post("/v1/payments/{payment_id}/create-order", response_model=schemas.CreateOrderResponse)
+@app.post(
+    "/v1/payments/{payment_id}/create-order",
+    response_model=schemas.CreateOrderResponse,
+    dependencies=[Depends(require_payments_enabled)],
+)
 def create_order_for_payment(
     payment_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -660,7 +686,11 @@ def _log_double_settlement(payment: models.Payment, razorpay_payment_id: str) ->
     )
 
 
-@app.post("/v1/payments/{payment_id}/choose-cash", response_model=schemas.PaymentResponse)
+@app.post(
+    "/v1/payments/{payment_id}/choose-cash",
+    response_model=schemas.PaymentResponse,
+    dependencies=[Depends(require_payments_enabled)],
+)
 def choose_cash(
     payment_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -681,7 +711,11 @@ def choose_cash(
     return _payment_to_response(payment)
 
 
-@app.post("/v1/payments/{payment_id}/choose-online", response_model=schemas.PaymentResponse)
+@app.post(
+    "/v1/payments/{payment_id}/choose-online",
+    response_model=schemas.PaymentResponse,
+    dependencies=[Depends(require_payments_enabled)],
+)
 def choose_online(
     payment_id: uuid.UUID,
     db: Session = Depends(get_db),

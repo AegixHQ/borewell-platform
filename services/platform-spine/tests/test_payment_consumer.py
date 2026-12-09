@@ -30,10 +30,14 @@ STAGES = [
 
 
 def _register_and_login(client, email, role):
-    client.post(
+    registered = client.post(
         "/v1/auth/register",
         json={"email": email, "password": "pass12345678", "role": role},
     )
+    if role == "contractor":
+        assert registered.status_code == 202
+        from tests.conftest import approve_test_contractor
+        approve_test_contractor(client, email)
     resp = client.post("/v1/auth/login", json={"email": email, "password": "pass12345678"})
     return resp.json()["access_token"]
 
@@ -148,7 +152,7 @@ def test_early_payment_is_reconciled_when_completion_is_logged(client):
     assert _status(client, job_id, cont) == "payment"
 
 
-def test_completion_logged_without_payment_leaves_job_at_completion(client):
+def test_completion_logged_without_payment_waits_when_payments_enabled(client):
     cust = _register_and_login(client, "consumer-c8@example.com", "customer")
     cont = _register_and_login(client, "consumer-k8@example.com", "contractor")
     job_id = _create_job_at(client, cust, cont)
@@ -156,6 +160,18 @@ def test_completion_logged_without_payment_leaves_job_at_completion(client):
     _log_completion(client, job_id, cont)
 
     assert _status(client, job_id, cont) == "completion"
+
+
+def test_completion_closes_job_without_payment_when_suspended(client, monkeypatch):
+    monkeypatch.setenv("PAYMENTS_ENABLED", "0")
+    cust = _register_and_login(client, "consumer-c10@example.com", "customer")
+    cont = _register_and_login(client, "consumer-k10@example.com", "contractor")
+    job_id = _create_job_at(client, cust, cont)
+
+    _log_completion(client, job_id, cont)
+
+    assert _status(client, job_id, cont) == "service_history"
+    assert _receipt_count(client, job_id) == 0
 
 
 def test_failed_reconcile_does_not_fail_a_saved_completion(client):

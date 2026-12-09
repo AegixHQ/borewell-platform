@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("JWT_SECRET", "test-secret-for-ci-and-local-tests-only")
 # Nearly every test registers/logs in; the limiter has its own tests that switch it on.
 os.environ.setdefault("RATE_LIMIT_ENABLED", "0")
+os.environ.setdefault("PAYMENTS_ENABLED", "1")
 
 import pytest
 from app.database import Base, get_db
@@ -50,3 +51,13 @@ def client():
         yield c
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
+
+
+def approve_test_contractor(client, email):
+    """Mark a registered contractor active for tests of post-approval workflows."""
+    from app.models import User
+
+    with client.test_session_local() as db:
+        user = db.query(User).filter(User.email.ilike(email)).one()
+        user.approval_status = "active"
+        db.commit()

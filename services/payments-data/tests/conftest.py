@@ -3,6 +3,7 @@ import os
 # Must be set before any `from app.*` import below - app.security reads
 # JWT_SECRET at module import time and refuses to start without it (F-03).
 os.environ.setdefault("JWT_SECRET", "test-secret-for-ci-and-local-tests-only")
+os.environ.setdefault("PAYMENTS_ENABLED", "1")
 
 import time
 import uuid

@@ -47,13 +47,12 @@ export const space = [0, 4, 8, 12, 16, 20, 24, 32, 40, 48];
 
 // --- job lifecycle -------------------------------------------------------
 
-// Mirrors platform-spine's job_state_machine.STATE_ORDER exactly. The
-// backend is the only place the order is enforced - this list only drives
-// display and the "advance to next stage" action.
+// Payment-free progression for the app. The backend retains the legacy
+// payment state for existing records, but new jobs skip directly to history.
 export const JOB_STAGES = [
   "lead", "site_location", "requirement", "estimation", "price_calculation",
   "quotation", "customer_approval", "booking", "resource_allocation",
-  "drilling", "progress", "completion", "payment", "service_history",
+  "drilling", "progress", "completion", "service_history",
 ];
 
 export const STAGE_LABELS = {
@@ -69,7 +68,7 @@ export const STAGE_LABELS = {
   drilling: "Drilling",
   progress: "Progress",
   completion: "Completion",
-  payment: "Payment",
+  payment: "Service history",
   service_history: "Service history",
 };
 
@@ -80,7 +79,7 @@ export const PHASES = [
   { key: "quoted", label: "Quoted", stages: ["quotation", "customer_approval"] },
   { key: "booked", label: "Booked", stages: ["booking", "resource_allocation"] },
   { key: "drilling", label: "Drilling", stages: ["drilling", "progress"] },
-  { key: "closing", label: "Closing", stages: ["completion", "payment", "service_history"] },
+  { key: "closing", label: "Closing", stages: ["completion", "service_history"] },
 ];
 
 // Simpler 5-step view shown to customers.
@@ -93,7 +92,7 @@ export const CUSTOMER_STEPS = [
 ];
 
 export function stageIndex(status) {
-  return JOB_STAGES.indexOf(status);
+  return JOB_STAGES.indexOf(status === "payment" ? "service_history" : status);
 }
 
 export function nextStage(status) {
@@ -102,11 +101,13 @@ export function nextStage(status) {
 }
 
 export function phaseOf(status) {
-  return PHASES.find((p) => p.stages.includes(status)) || PHASES[0];
+  const displayStatus = status === "payment" ? "service_history" : status;
+  return PHASES.find((p) => p.stages.includes(displayStatus)) || PHASES[0];
 }
 
 export function customerStepIndex(status) {
-  return CUSTOMER_STEPS.findIndex((s) => s.stages.includes(status));
+  const displayStatus = status === "payment" ? "service_history" : status;
+  return CUSTOMER_STEPS.findIndex((s) => s.stages.includes(displayStatus));
 }
 
 // tone keys map to badge colours in each app
@@ -115,7 +116,7 @@ export function stageTone(status) {
     case "quoted": return "saffron";
     case "booked": return "green";
     case "drilling": return "slate";
-    case "closing": return status === "service_history" ? "green" : "red";
+    case "closing": return status === "service_history" || status === "payment" ? "green" : "red";
     default: return "neutral";
   }
 }
