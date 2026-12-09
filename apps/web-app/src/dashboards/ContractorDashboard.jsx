@@ -22,7 +22,7 @@ const JOB_TYPES = ["residential", "agricultural", "commercial"];
 const JOB_LIFECYCLE = [
   "lead", "site_location", "requirement", "estimation", "price_calculation",
   "quotation", "customer_approval", "booking", "resource_allocation",
-  "drilling", "progress", "completion", "payment", "service_history",
+  "drilling", "progress", "completion", "service_history",
 ];
 
 const PRICING_FIELDS = [
@@ -329,7 +329,7 @@ function JobDetailPanel({ session, job, onJobsChanged, setError }) {
   }
 
   async function handleAdvanceStatus() {
-    const currentIndex = JOB_LIFECYCLE.indexOf(job.status);
+    const currentIndex = JOB_LIFECYCLE.indexOf(job.status === "payment" ? "service_history" : job.status);
     const next = JOB_LIFECYCLE[currentIndex + 1];
     if (!next) return;
     setBusy(true);
