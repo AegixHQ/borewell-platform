@@ -58,6 +58,6 @@ def approve_test_contractor(client, email):
     from app.models import User
 
     with client.test_session_local() as db:
-        user = db.query(User).filter_by(email=email).one()
+        user = db.query(User).filter(User.email.ilike(email)).one()
         user.approval_status = "active"
         db.commit()
