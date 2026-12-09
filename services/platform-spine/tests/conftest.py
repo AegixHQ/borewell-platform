@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("JWT_SECRET", "test-secret-for-ci-and-local-tests-only")
 # Nearly every test registers/logs in; the limiter has its own tests that switch it on.
 os.environ.setdefault("RATE_LIMIT_ENABLED", "0")
+os.environ.setdefault("PAYMENTS_ENABLED", "1")
 
 import pytest
 from app.database import Base, get_db
