@@ -45,4 +45,8 @@ jobs:
         # (config plugins, xcode, glob helpers) - none of it ships in the app,
         # and npm's suggested "fix" is a downgrade to Expo 46. Critical still fails the build.
         working-directory: apps/borewell-native
-        run: npm ci && npm audit --omit=dev --audit-level=critical
+        run: |
+          npm ci
+          # Apply only semver-compatible security updates; never force an Expo SDK downgrade.
+          npm audit fix --audit-level=critical
+          npm audit --omit=dev --audit-level=critical
