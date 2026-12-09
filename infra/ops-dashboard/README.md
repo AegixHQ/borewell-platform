@@ -8,7 +8,7 @@ On the production VM, from `~/borewell-platform`:
 
 ```bash
 mkdir -p secrets
-docker run --rm httpd:2.4-alpine htpasswd -nbB opsadmin
+docker run --rm -it httpd:2.4-alpine htpasswd -nB opsadmin
 ```
 
 Enter a strong unique password when prompted. Put the complete output line into:
