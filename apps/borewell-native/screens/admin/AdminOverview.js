@@ -1,5 +1,5 @@
 /**
- * The admin's overview: money first (what has actually been collected), then
+ * The admin's overview: job activity first, then
  * where every job sits, who is on the platform, and the latest jobs. Read-only
  * on purpose - every figure here comes from endpoints the admin role already
  * has, and tapping a job opens the same job screen the contractor uses.
@@ -7,10 +7,10 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 import {
-  PAYMENTS_URL, PLATFORM_SPINE_URL, listMyJobs, listPayments, listUsers,
+  PLATFORM_SPINE_URL, listMyJobs, listUsers,
 } from "../../services/platform";
 import {
-  PHASES, STAGE_LABELS, colors, formatInr, formatRelative, jobTypeLabel, phaseOf, shortId, stageTone,
+  PHASES, STAGE_LABELS, colors, formatRelative, jobTypeLabel, phaseOf, shortId, stageTone,
 } from "../../theme";
 import { useLoad } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
@@ -27,7 +27,6 @@ export default function AdminOverview() {
   const { navigate } = useNav();
 
   const jobs = useLoad(() => listMyJobs(PLATFORM_SPINE_URL, session.token), [session.token], { pollMs: 30000 });
-  const payments = useLoad(() => listPayments(PAYMENTS_URL, session.token), [session.token], { pollMs: 30000 });
   const users = useLoad(() => listUsers(PLATFORM_SPINE_URL, session.token), [session.token]);
 
   const list = useMemo(() => jobs.data || [], [jobs.data]);
@@ -37,30 +36,14 @@ export default function AdminOverview() {
     return counts;
   }, [list]);
 
-  const money = useMemo(() => {
-    const out = { collected: 0, pending: 0, cash: 0, online: 0, paid: 0, open: 0 };
-    (payments.data || []).forEach((p) => {
-      const amount = Number(p.amount) || 0;
-      if (p.status === "completed") {
-        out.collected += amount;
-        out.paid += 1;
-        out[p.method === "cash" ? "cash" : "online"] += amount;
-      } else if (p.status === "pending") {
-        out.pending += amount;
-        out.open += 1;
-      }
-    });
-    return out;
-  }, [payments.data]);
-
   const people = useMemo(() => {
     const counts = { customer: 0, contractor: 0, resource_owner: 0, admin: 0 };
     (users.data || []).forEach((u) => { counts[u.role] = (counts[u.role] || 0) + 1; });
     return counts;
   }, [users.data]);
 
-  const loading = (jobs.loading && !jobs.data) || (payments.loading && !payments.data);
-  const failed = jobs.error || payments.error || users.error;
+  const loading = (jobs.loading && !jobs.data);
+  const failed = jobs.error || users.error;
 
   return (
     <Screen>
@@ -68,16 +51,8 @@ export default function AdminOverview() {
 
       {!!failed && <Alert>{failed.message}</Alert>}
 
-      <Card dark>
-        <Eyebrow dark>Collected</Eyebrow>
-        <Amount size={34} color="#fff">{formatInr(money.collected.toFixed(2))}</Amount>
-        <Body size={13} muted dark>
-          {money.paid} {money.paid === 1 ? "payment" : "payments"} · {formatInr(money.online.toFixed(2))} online · {formatInr(money.cash.toFixed(2))} cash
-        </Body>
-      </Card>
-
       <Row gap={10}>
-        <Stat label="Awaiting payment" value={formatInr(money.pending.toFixed(2))} sub={`${money.open} open`} icon="wallet" />
+        <Stat label="Jobs in progress" value={list.filter((job) => job.status !== "service_history").length} sub="active jobs" icon="activity" />
         <Stat label="Drilling now" value={byPhase.drilling ?? 0} sub="rigs on site" icon="truck" />
       </Row>
 
