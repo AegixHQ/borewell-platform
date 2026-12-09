@@ -31,7 +31,7 @@ const STEPS = {
 const JOB_LIFECYCLE = [
   "lead", "site_location", "requirement", "estimation", "price_calculation",
   "quotation", "customer_approval", "booking", "resource_allocation",
-  "drilling", "progress", "completion", "payment", "service_history",
+  "drilling", "progress", "completion", "service_history",
 ];
 
 function formatInr(amountString) {
@@ -331,7 +331,7 @@ function QuotationDisplayScreen({ quotation, onApprove, onRequestChanges, busy }
 }
 
 function JobTrackingScreen({ job }) {
-  const currentIndex = JOB_LIFECYCLE.indexOf(job.status);
+  const currentIndex = JOB_LIFECYCLE.indexOf(job.status === "payment" ? "service_history" : job.status);
   return (
     <div>
       <h2>Job Tracking</h2>
