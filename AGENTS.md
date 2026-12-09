@@ -4,6 +4,14 @@ Read this before writing any code in this repo, whether you're a human or an
 AI agent. If you're an AI coding assistant, treat every instruction below as
 binding, not as a suggestion to weigh against your own judgment.
 
+## Required companion guides
+
+- `CONTRIBUTING.md` — contributor workflow, testing and pull-request checklist.
+- `docs/DEVELOPMENT_HANDBOOK.md` — architecture, domain boundaries, contracts, data, testing and operations reference.
+- `docs/AI_GUIDELINES.md` — LLM-specific security, privacy, scope, tool-use and verification guardrails.
+
+These guides supplement this file. If instructions conflict, follow this file and the more specific nested `AGENTS.md` for the affected path; flag the conflict rather than silently weakening a rule.
+
 ## The three ways hallucination shows up in this repo, and the rule for each
 
 1. **Inventing an endpoint or field that doesn't exist.**
