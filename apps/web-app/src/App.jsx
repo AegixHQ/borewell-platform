@@ -3,6 +3,7 @@ import { login, registerAccount, decodeJwtPayload, PLATFORM_SPINE_URL } from "sh
 import CustomerDashboard from "./dashboards/CustomerDashboard.jsx";
 import ContractorDashboard from "./dashboards/ContractorDashboard.jsx";
 import ResourceOwnerDashboard from "./dashboards/ResourceOwnerDashboard.jsx";
+import AdminDashboard from "./dashboards/AdminDashboard.jsx";
 
 const ROLES = [
   { value: "customer", label: "Customer" },
@@ -14,7 +15,7 @@ const DASHBOARDS = {
   customer: CustomerDashboard,
   contractor: ContractorDashboard,
   resource_owner: ResourceOwnerDashboard,
-  admin: ContractorDashboard, // admin sees the contractor view for now - no dedicated admin UI yet
+  admin: AdminDashboard,
 };
 
 export default function App() {
