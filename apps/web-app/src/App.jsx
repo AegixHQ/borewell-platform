@@ -21,6 +21,7 @@ export default function App() {
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [session, setSession] = useState(null); // { token, role, email }
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState("");
@@ -35,6 +36,7 @@ export default function App() {
   async function handleLogin(event) {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     try {
       // Role is NOT entered here - it comes back from the backend
       // automatically, decoded from the real JWT platform-spine issues.
@@ -54,11 +56,18 @@ export default function App() {
   async function handleRegister(event) {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     try {
-      const { access_token: accessToken, role } = await registerAccount(
+      const result = await registerAccount(
         PLATFORM_SPINE_URL,
         { email: regEmail, password: regPassword, phone: regPhone, role: regRole }
       );
+      if (result.application_status === "pending") {
+        setMode("login");
+        setNotice("Contractor application submitted. You can sign in after an administrator approves it.");
+        return;
+      }
+      const { access_token: accessToken, role } = result;
       const payload = decodeJwtPayload(accessToken);
       setSession({ token: accessToken, role: payload.role, email: regEmail });
       void role;
@@ -160,6 +169,7 @@ export default function App() {
       )}
 
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
     </div>
   );
 }
