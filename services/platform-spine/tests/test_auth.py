@@ -36,12 +36,18 @@ def test_contractor_registration_waits_for_admin_approval(client):
     from app.bootstrap import ensure_user
     with client.test_session_local() as db:
         ensure_user(db, "admin@example.com", "admin-password-123", "admin")
-    admin_login = client.post("/v1/auth/login", json={"email": "admin@example.com", "password": "admin-password-123"})
+    admin_login = client.post(
+        "/v1/auth/login",
+        json={"email": "admin@example.com", "password": "admin-password-123"},
+    )
     admin = admin_login.json()["access_token"]
-    applications = client.get("/v1/admin/contractor-applications", headers={"Authorization": f"Bearer {admin}"})
+    headers = {"Authorization": f"Bearer {admin}"}
+    applications = client.get("/v1/admin/contractor-applications", headers=headers)
     assert applications.status_code == 200
     user_id = applications.json()[0]["user_id"]
-    approved = client.post(f"/v1/admin/contractor-applications/{user_id}/approve", headers={"Authorization": f"Bearer {admin}"})
+    approved = client.post(
+        f"/v1/admin/contractor-applications/{user_id}/approve", headers=headers
+    )
     assert approved.status_code == 200
     assert approved.json()["status"] == "active"
 
