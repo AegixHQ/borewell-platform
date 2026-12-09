@@ -6,10 +6,9 @@
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import {
-  PAYMENTS_URL, PLATFORM_SPINE_URL, QUOTATION_URL, RESOURCE_NETWORK_URL,
-  approveQuotation, confirmCashPayment, editQuotation, generateQuotation, getJob, getJobCompletionResult, releaseBooking,
-  getLatestQuotationForJob, listBookings, listPayments, logJobCompletion,
-  recordWalkInCash, rejectCashPayment, rejectQuotation, updateJobStatus,
+  PLATFORM_SPINE_URL, QUOTATION_URL, RESOURCE_NETWORK_URL,
+  approveQuotation, editQuotation, generateQuotation, getJob, getJobCompletionResult, releaseBooking,
+  getLatestQuotationForJob, listBookings, logJobCompletion, rejectQuotation, updateJobStatus,
 } from "../../services/platform";
 import {
   BOOKING_STATUS_LABELS, JOB_STAGES, STAGE_LABELS, bookingTone, colors,
@@ -46,7 +45,6 @@ export default function ContractorJob({ params }) {
     { pollMs: 20000 }
   );
   const bookings = useLoad(() => listBookings(RESOURCE_NETWORK_URL, session.token), [jobId], { pollMs: 30000 });
-  const payments = useLoad(() => listPayments(PAYMENTS_URL, session.token), [jobId], { pollMs: 15000 });
   const completion = useLoad(
     () => getJobCompletionResult(PLATFORM_SPINE_URL, session.token, jobId).catch((err) => {
       if (err.status === 404) return null;
@@ -58,7 +56,6 @@ export default function ContractorJob({ params }) {
   const area = useAreaName(job.data?.location?.lat, job.data?.location?.lng);
   const q = quote.data;
   const jobBookings = (bookings.data || []).filter((b) => b.job_id === jobId);
-  const payment = (payments.data || []).find((p) => p.job_id === jobId);
   // The rig the contractor has on this job right now (accepted, not yet freed).
   const activeBooking = jobBookings.find((b) => b.status === "accepted");
 
@@ -83,16 +80,6 @@ export default function ContractorJob({ params }) {
     });
   }
 
-  async function handleCash(confirmed) {
-    await action.run(async () => {
-      const call = confirmed ? confirmCashPayment : rejectCashPayment;
-      await call(PAYMENTS_URL, session.token, payment.payment_id);
-      setSheet(null);
-      setToast(confirmed ? "Cash payment confirmed" : "Cash payment marked as not received");
-      await Promise.all([payments.reload(), job.reload()]);
-    });
-  }
-
   // Walk-in only: the customer has no app, so once they have agreed (or not)
   // to the price in person, the contractor records that for them.
   async function handleDecide(approved) {
@@ -102,23 +89,6 @@ export default function ContractorJob({ params }) {
       setSheet(null);
       setToast(approved ? "Quotation approved for the customer" : "Quotation closed - the customer declined");
       await quote.reload();
-    });
-  }
-
-  // Walk-in only: the payment is created already completed. The key is stable
-  // per quotation, so a double-tap or a retry after a dropped connection
-  // returns the same payment instead of recording the cash twice.
-  async function handleWalkInCash() {
-    await action.run(async () => {
-      await recordWalkInCash(PAYMENTS_URL, session.token, {
-        jobId,
-        quotationId: q.quotation_id,
-        amount: q.total_estimate,
-        idempotencyKey: `walkin-cash-${q.quotation_id}`,
-      });
-      setSheet(null);
-      setToast("Cash recorded - job marked as paid");
-      await Promise.all([payments.reload(), job.reload()]);
     });
   }
 
@@ -165,7 +135,6 @@ export default function ContractorJob({ params }) {
   const readOnly = session.role === "admin";
   const closingOut = completionPending && !readOnly;
   const awaitingDecision = !!q && (q.status === "draft" || q.status === "sent");
-  const canRecordCash = !readOnly && walkIn && q?.status === "approved" && (!payment || payment.status === "failed");
 
   return (
     <Screen>
@@ -198,8 +167,7 @@ export default function ContractorJob({ params }) {
             />
           )}
           <Body size={13} muted>
-            This customer is not in the app, so you approve the quotation and record their cash payment
-            for them. Only do either with the customer in front of you.
+            This customer is not in the app. Confirm the quotation with them in person before approving it.
           </Body>
         </Card>
       )}
@@ -407,40 +375,6 @@ export default function ContractorJob({ params }) {
       </Card>
       )}
 
-      <Card>
-        <Row>
-          <Title size={20}>Payment</Title>
-          <View style={{ flex: 1 }} />
-          {payment ? <Badge tone={paymentTone(payment.status)}>{PAYMENT_LABELS[payment.status] || payment.status}</Badge> : <Badge>Not started</Badge>}
-        </Row>
-        <Body size={14} muted>
-          {payment
-            ? `${formatInr(payment.amount)} · ${paymentNote(payment)}`
-            : walkIn
-              ? "Once the quotation is approved, take the cash from the customer and record it here."
-              : "The customer pays after approving the quotation."}
-        </Body>
-        {canRecordCash && (
-          <>
-            <Alert tone="info">
-              Only record this once {formatInr(q.total_estimate)} is in your hand - it marks the job as paid and cannot be undone.
-            </Alert>
-            <Button title="Record cash received" variant="saffron" size="sm" onPress={() => setSheet("walkin-cash")} />
-          </>
-        )}
-        {!readOnly && payment?.method === "cash" && payment.status === "pending" && (
-          <>
-            <Alert tone="info">
-              The customer is paying {formatInr(payment.amount)} in cash. Only confirm once the money is in your hand - this marks the job as paid.
-            </Alert>
-            <Row gap={10}>
-              <Button title="Not received" variant="light" size="sm" style={{ flex: 1 }} onPress={() => setSheet("cash-reject")} />
-              <Button title="Cash received" variant="saffron" size="sm" style={{ flex: 1 }} onPress={() => setSheet("cash-confirm")} />
-            </Row>
-          </>
-        )}
-      </Card>
-
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <SiteMap marker={job.data.location} center={job.data.location} zoom={13} interactive={false} height={150} />
         <View style={{ padding: 16, gap: 2 }}>
@@ -467,33 +401,6 @@ export default function ContractorJob({ params }) {
         confirmLabel="Yes, declined"
         busy={action.busy}
         onConfirm={() => handleDecide(false)}
-        onClose={() => setSheet(null)}
-      />
-      <Confirm
-        visible={sheet === "walkin-cash"}
-        title="Record cash received?"
-        body={q ? `You are confirming you were handed ${formatInr(q.total_estimate)} in cash by ${job.data.customer_name || "the customer"}. This marks the job as paid and cannot be undone.` : ""}
-        confirmLabel="Yes, received"
-        busy={action.busy}
-        onConfirm={handleWalkInCash}
-        onClose={() => setSheet(null)}
-      />
-      <Confirm
-        visible={sheet === "cash-confirm"}
-        title="Confirm cash received?"
-        body={payment ? `You are confirming you were handed ${formatInr(payment.amount)} in cash. This cannot be undone.` : ""}
-        confirmLabel="Yes, received"
-        busy={action.busy}
-        onConfirm={() => handleCash(true)}
-        onClose={() => setSheet(null)}
-      />
-      <Confirm
-        visible={sheet === "cash-reject"}
-        title="Cash not received?"
-        body="The customer's cash payment will be closed and they can start a new payment, online or cash."
-        confirmLabel="Not received"
-        busy={action.busy}
-        onConfirm={() => handleCash(false)}
         onClose={() => setSheet(null)}
       />
       <Confirm
@@ -677,19 +584,6 @@ function quoteLabel(status) {
 
 function confidenceTone(confidence) {
   return { high: "green", medium: "saffron", low: "red" }[confidence] || "neutral";
-}
-
-function paymentTone(status) {
-  return { completed: "green", pending: "saffron", failed: "red" }[status] || "neutral";
-}
-
-const PAYMENT_LABELS = { completed: "Paid", pending: "Awaiting payment", failed: "Failed" };
-
-function paymentNote(payment) {
-  const cash = payment.method === "cash";
-  if (payment.status === "completed") return cash ? "cash, confirmed by you" : "paid online";
-  if (payment.status === "failed") return cash ? "cash not received" : "payment failed";
-  return cash ? "customer is paying cash - your confirmation needed" : "waiting on the customer";
 }
 
 function capitalise(text) {
