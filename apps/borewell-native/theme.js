@@ -116,7 +116,7 @@ export function stageTone(status) {
     case "quoted": return "saffron";
     case "booked": return "green";
     case "drilling": return "slate";
-    case "closing": return status === "service_history" ? "green" : "red";
+    case "closing": return status === "service_history" || status === "payment" ? "green" : "red";
     default: return "neutral";
   }
 }
