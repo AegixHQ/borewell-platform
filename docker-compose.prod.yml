@@ -221,12 +221,9 @@ services:
       # X-Forwarded-For). Turn it on only when ALL traffic comes through
       # Traefik - otherwise every user shares the gateway's IP.
       RATE_LIMIT_TRUST_FORWARDED_FOR: ${RATE_LIMIT_TRUST_FORWARDED_FOR:-0}
-      # A contractor can read every customer's jobs and payments, so public
-      # sign-up for that role is CLOSED by default in production. Create the
-      # pilot contractor with: docker compose -f docker-compose.prod.yml exec -it \
-      #   platform-spine python -m app.bootstrap create-user --role contractor --email <email>
-      # (or set this to 1 just long enough for them to register, then back to 0).
-      ALLOW_PUBLIC_CONTRACTOR_REGISTRATION: ${ALLOW_PUBLIC_CONTRACTOR_REGISTRATION:-0}
+      # Public contractor sign-ups create pending applications only. They
+      # receive no access token until an admin approves them in the app.
+      ALLOW_PUBLIC_CONTRACTOR_REGISTRATION: ${ALLOW_PUBLIC_CONTRACTOR_REGISTRATION:-1}
       # Empty = Google sign-in off (POST /v1/auth/google answers 503).
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
     ports:
