@@ -38,6 +38,18 @@ from app.payments.quotation_client import (
 configure_logging()
 logger = logging.getLogger(__name__)
 
+
+def require_payments_enabled():
+    """Block new payment activity while preserving reads and settlement callbacks."""
+    if os.getenv("PAYMENTS_ENABLED", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "PAYMENTS_SUSPENDED",
+                "message": "New payments are temporarily unavailable.",
+            },
+        )
+
 app = FastAPI(
     title="payments-data",
     version="0.1.0",
