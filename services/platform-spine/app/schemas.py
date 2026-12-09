@@ -71,6 +71,7 @@ class UserSummary(BaseModel):
     email: str
     phone: Optional[str] = None
     role: str
+    status: str = "active"
     created_at: Optional[datetime] = None
 
 
