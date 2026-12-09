@@ -227,6 +227,7 @@ def _require_role_open_for_signup(role: str) -> None:
     response_model=schemas.TokenResponse,
     status_code=201,
     dependencies=[Depends(register_rate_limit)],
+    responses={202: {"description": "Contractor application submitted; no access token is issued"}},
 )
 def register(payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
     # A contractor can see every customer's jobs and payments (the MVP data model
@@ -292,6 +293,7 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     "/v1/auth/google",
     response_model=schemas.TokenResponse,
     dependencies=[Depends(login_rate_limit)],
+    responses={202: {"description": "Contractor application submitted; no access token is issued"}},
 )
 def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(get_db)):
     """Sign in (or sign up) with a Google ID token. The token is verified
