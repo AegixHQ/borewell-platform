@@ -7,10 +7,8 @@
 import { useState } from "react";
 import { View } from "react-native";
 import {
-  PAYMENTS_URL, PLATFORM_SPINE_URL, QUOTATION_URL,
-  DEMO_MODE, approveQuotation, chooseCashPayment, chooseOnlinePayment, createPayment,
-  createRazorpayOrder, getJob, getJobCompletionResult, getLatestQuotationForJob,
-  listPayments, rejectQuotation, verifyRazorpayPayment,
+  PLATFORM_SPINE_URL, QUOTATION_URL, approveQuotation, getJob, getJobCompletionResult,
+  getLatestQuotationForJob, rejectQuotation,
 } from "../../services/platform";
 import {
   STAGE_LABELS, colors, customerStepIndex, formatCoords, formatInr, jobTypeLabel,
@@ -21,7 +19,6 @@ import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import DepthGauge from "../../components/DepthGauge";
-import RazorpaySheet from "../../components/RazorpaySheet";
 import SiteMap from "../../components/SiteMap";
 import { CustomerSteps } from "../../components/StageViews";
 import {
@@ -35,8 +32,6 @@ export default function CustomerJob({ params }) {
   const { goBack } = useNav();
   const [toast, setToast] = useToast();
   const [confirm, setConfirm] = useState(null);
-  const [method, setMethod] = useState("online");
-  const [checkout, setCheckout] = useState(null); // { order, paymentId } while the Razorpay sheet is open
   const action = useAction();
 
   const job = useLoad(() => getJob(PLATFORM_SPINE_URL, session.token, jobId), [jobId], { pollMs: 20000 });
@@ -49,7 +44,6 @@ export default function CustomerJob({ params }) {
     [jobId],
     { pollMs: 15000 }
   );
-  const payments = useLoad(() => listPayments(PAYMENTS_URL, session.token), [jobId], { pollMs: 15000 });
   const completion = useLoad(
     () => getJobCompletionResult(PLATFORM_SPINE_URL, session.token, jobId).catch((err) => {
       if (err.status === 404) return null;
@@ -59,7 +53,6 @@ export default function CustomerJob({ params }) {
   );
 
   const area = useAreaName(job.data?.location?.lat, job.data?.location?.lng);
-  const payment = (payments.data || []).find((p) => p.job_id === jobId) || null;
   const q = quote.data;
 
   async function handleApprove() {
@@ -77,97 +70,6 @@ export default function CustomerJob({ params }) {
       setConfirm(null);
       setToast("Change request sent to your contractor");
       await quote.reload();
-    });
-  }
-
-  // The newest payment for this quotation, or a fresh one. A failed attempt
-  // (declined cash, failed card) is closed for good on the server, so a retry
-  // needs a new idempotency key - otherwise the old failed record comes back.
-  async function ensurePayment() {
-    if (payment && payment.status === "pending") return payment;
-    const failedBefore = (payments.data || []).filter(
-      (p) => p.quotation_id === q.quotation_id && p.status === "failed"
-    ).length;
-    return createPayment(PAYMENTS_URL, session.token, {
-      jobId,
-      quotationId: q.quotation_id,
-      // decimal string, passed through untouched so the backend's
-      // exact-amount check has something exact to compare
-      amount: q.total_estimate,
-      idempotencyKey: `job-${jobId}-quote-${q.quotation_id}${failedBefore ? `-try${failedBefore}` : ""}`,
-    });
-  }
-
-  async function handlePay() {
-    await action.run(
-      async () => {
-        let current = await ensurePayment();
-        if (current.method === "cash") current = await chooseOnlinePayment(PAYMENTS_URL, session.token, current.payment_id);
-        const order = await createRazorpayOrder(PAYMENTS_URL, session.token, current.payment_id);
-        if (DEMO_MODE) {
-          // No Razorpay account behind the demo: skip the sheet and let the
-          // demo backend accept a stand-in result.
-          await verifyRazorpayPayment(PAYMENTS_URL, session.token, current.payment_id, {
-            razorpay_order_id: order.razorpay_order_id,
-            razorpay_payment_id: `pay_demo_${Date.now()}`,
-            razorpay_signature: "demo",
-          });
-          await Promise.all([payments.reload(), job.reload()]);
-          setToast("Payment received");
-          return;
-        }
-        await payments.reload();
-        setCheckout({ order, paymentId: current.payment_id });
-      },
-      {
-        onError: (err) => (err.status === 502
-          ? "Online payment isn't switched on for this server yet (Razorpay keys are missing). You can pay your contractor in cash instead."
-          : err.message),
-      }
-    );
-  }
-
-  async function handleCheckoutResult(outcome) {
-    const open = checkout;
-    setCheckout(null);
-    if (!open) return;
-    if (outcome.status === "dismissed") {
-      setToast("Payment cancelled - nothing was charged");
-      return;
-    }
-    if (outcome.status === "failed") {
-      action.setError(outcome.message);
-      return;
-    }
-    // Razorpay says it worked; the server checks the signature before the
-    // payment (and the job) moves on.
-    await action.run(
-      async () => {
-        await verifyRazorpayPayment(PAYMENTS_URL, session.token, open.paymentId, outcome.result);
-        await Promise.all([payments.reload(), job.reload()]);
-        setToast("Payment received");
-      },
-      {
-        onError: (err) => `Razorpay reported a payment but we could not confirm it yet (${err.message}). Do not pay again - tap "Check again" in a minute.`,
-      }
-    );
-  }
-
-  async function handleChooseCash() {
-    await action.run(async () => {
-      const current = await ensurePayment();
-      await chooseCashPayment(PAYMENTS_URL, session.token, current.payment_id);
-      setConfirm(null);
-      await payments.reload();
-      setToast("Cash payment noted - hand it to your contractor");
-    });
-  }
-
-  async function handleSwitchToOnline() {
-    await action.run(async () => {
-      await chooseOnlinePayment(PAYMENTS_URL, session.token, payment.payment_id);
-      await payments.reload();
-      setMethod("online");
     });
   }
 
@@ -203,80 +105,6 @@ export default function CustomerJob({ params }) {
 
       {!!quote.error && <Alert>{quote.error.message}</Alert>}
       {!!action.error && <Alert>{action.error}</Alert>}
-
-      {/* The thing to act on sits straight under "Now", above the long quotation. */}
-      {approved && (
-        <Card>
-          <Row>
-            <Title size={20}>Payment</Title>
-            <View style={{ flex: 1 }} />
-            {payment ? <Badge tone={paymentTone(payment.status)}>{paymentLabel(payment.status)}</Badge> : <Badge>Not started</Badge>}
-          </Row>
-
-          {payment?.status === "completed" ? (
-            <Row gap={24}>
-              <KeyValue k="Paid" v={formatInr(payment.amount)} />
-              {!!payment.razorpay_payment_id && <KeyValue k="Reference" v={payment.razorpay_payment_id} />}
-            </Row>
-          ) : payment?.method === "cash" && payment.status === "pending" ? (
-            <>
-              <Amount>{formatInr(payment.amount)}</Amount>
-              <Alert tone="info">
-                You chose to pay in cash. Hand {formatInr(payment.amount)} to your contractor - the job moves on as soon as they confirm they have received it.
-              </Alert>
-              <Button title="Check again" variant="light" size="sm" onPress={() => payments.reload()} />
-              <Button title="Pay online instead" variant="light" size="sm" busy={action.busy} onPress={handleSwitchToOnline} />
-            </>
-          ) : (
-            <>
-              <Amount>{formatInr(q.total_estimate)}</Amount>
-              {/* Always offered: choosing "Pay online" never locks cash out. */}
-              <Pills
-                value={method}
-                onChange={setMethod}
-                options={[{ value: "online", label: "Pay online" }, { value: "cash", label: "Pay cash" }]}
-              />
-              <Body size={14} muted>
-                {method === "cash"
-                  ? "Pay your contractor in cash. The payment counts only after your contractor confirms they received it."
-                  : "Pay with UPI, card or net banking. Your payment is confirmed by Razorpay, not by this screen."}
-              </Body>
-              {method === "cash" ? (
-                <Button
-                  title="Pay in cash"
-                  variant="saffron"
-                  size="lg"
-                  trailing
-                  busy={action.busy}
-                  onPress={() => (payment?.razorpay_order_id ? setConfirm("cash-switch") : handleChooseCash())}
-                />
-              ) : (
-                <Button
-                  title={action.busy ? "Opening…" : payment?.status === "pending" ? "Continue payment" : "Pay now"}
-                  variant="saffron"
-                  size="lg"
-                  trailing
-                  busy={action.busy}
-                  onPress={handlePay}
-                />
-              )}
-              {payment?.status === "pending" && !!payment.razorpay_order_id && (
-                <>
-                  <Alert tone="info">If you already paid, we are waiting for Razorpay to confirm it.</Alert>
-                  <Button title="Check again" variant="light" size="sm" onPress={() => payments.reload()} />
-                </>
-              )}
-              {payment?.status === "failed" && (
-                <Alert>
-                  {payment.method === "cash"
-                    ? "Your contractor said they did not receive the cash. You can start a new payment."
-                    : "That attempt failed. You can try again."}
-                </Alert>
-              )}
-            </>
-          )}
-        </Card>
-      )}
 
       {!q && !quote.loading && (
         <Card>
@@ -413,17 +241,6 @@ export default function CustomerJob({ params }) {
         onConfirm={handleReject}
         onClose={() => setConfirm(null)}
       />
-      <Confirm
-        visible={confirm === "cash-switch"}
-        title="Pay in cash instead?"
-        body="You already opened an online payment for this quote. If you have paid online, do not pay cash as well. Otherwise your cash payment replaces it - your contractor must confirm they received it."
-        confirmLabel="Pay cash instead"
-        busy={action.busy}
-        error={action.error}
-        onConfirm={handleChooseCash}
-        onClose={() => setConfirm(null)}
-      />
-      <RazorpaySheet order={checkout?.order} email={session.email} onResult={handleCheckoutResult} />
       <Toast message={toast} />
     </Screen>
   );
@@ -455,7 +272,7 @@ function Step({ n, text }) {
   );
 }
 
-function headline(status, quote, payment) {
+function headline(status, quote) {
   if (status === "service_history") return "Job complete";
   if (status === "completion" || status === "payment") return "Drilling finished";
   if (status === "drilling" || status === "progress") return "Drilling in progress";
