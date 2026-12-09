@@ -1,5 +1,3 @@
-from tests.conftest import make_token
-
 def test_register_creates_user_and_returns_token(client):
     resp = client.post(
         "/v1/auth/register",
@@ -35,7 +33,11 @@ def test_contractor_registration_waits_for_admin_approval(client):
     assert login.status_code == 403
     assert login.json()["error"]["code"] == "CONTRACTOR_PENDING_APPROVAL"
 
-    admin = make_token("admin-1", "admin")
+    from app.bootstrap import ensure_user
+    with client.test_session_local() as db:
+        ensure_user(db, "admin@example.com", "admin-password-123", "admin")
+    admin_login = client.post("/v1/auth/login", json={"email": "admin@example.com", "password": "admin-password-123"})
+    admin = admin_login.json()["access_token"]
     applications = client.get("/v1/admin/contractor-applications", headers={"Authorization": f"Bearer {admin}"})
     assert applications.status_code == 200
     user_id = applications.json()[0]["user_id"]
