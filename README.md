@@ -42,6 +42,8 @@ flowchart LR
 
 > 🤖 **AI coding agents: read `AGENTS.md` first**, then the nested `AGENTS.md` files under `services/*/`, `apps/*/`, and `packages/contracts/`. They exist specifically to stop hallucinated endpoints and unverified "done" claims.
 
+> **🧭 Contributor resources:** [`CONTRIBUTING.md`](../CONTRIBUTING.md) explains the branch/review workflow; [`docs/DEVELOPMENT_HANDBOOK.md`](docs/DEVELOPMENT_HANDBOOK.md) is the technical textbook; [`docs/AI_GUIDELINES.md`](docs/AI_GUIDELINES.md) defines LLM/agent safety and verification guardrails; [`docs/deployment/OPERATIONS.md`](docs/deployment/OPERATIONS.md) is the live operations runbook.
+
 ---
 
 ## 🧩 Services & Current State
