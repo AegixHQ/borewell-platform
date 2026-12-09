@@ -23,7 +23,7 @@ import SiteMap from "../../components/SiteMap";
 import { CustomerSteps } from "../../components/StageViews";
 import {
   Alert, Amount, Badge, Body, Button, Card, Confirm, Eyebrow, Icon, Inset,
-  KeyValue, Loading, Pills, Row, Screen, Title, Toast,
+  KeyValue, Loading, Row, Screen, Title, Toast,
 } from "../../components/ui";
 
 export default function CustomerJob({ params }) {
