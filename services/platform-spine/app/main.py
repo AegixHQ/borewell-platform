@@ -712,7 +712,9 @@ def advance_job_status(
             detail={"code": "JOB_NOT_FOUND", "message": "No job with this ID exists."},
         )
     try:
-        validate_transition(job.status, payload.status)
+        validate_transition(
+            job.status, payload.status, payments_enabled=payment_consumer.payments_enabled()
+        )
     except InvalidTransitionError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -918,16 +920,17 @@ def log_job_completion(
         completed_at=completed_at,
     )
 
-    # The customer usually paid long before this point. If that payment was
-    # already received, this is the moment the job becomes ready for "payment".
-    # The completion record above is already durable, so a failure here must
-    # not turn a saved completion into an error response.
+    # With payments enabled, a prior payment receipt advances the job to
+    # "payment". With payments suspended, completion advances directly to
+    # service history without representing the job as paid.
+    # The completion record is already durable; advancement failure must not
+    # turn a saved completion into an error response.
     try:
         if payment_consumer.advance_to_payment_if_ready(db, job):
-            logger.info("job_id=%s advanced to 'payment' on completion logged", job_id)
+            logger.info("job_id=%s advanced after completion logged to %s", job_id, job.status)
     except Exception:
         db.rollback()
-        logger.exception("could not advance job_id=%s to 'payment' after completion", job_id)
+        logger.exception("could not advance job_id=%s after completion", job_id)
 
     return _completion_to_response(completion)
 
