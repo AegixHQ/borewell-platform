@@ -22,10 +22,16 @@ MOCK_PATCH = "app.quotation_client.fetch_approved_quotation"
 
 
 def _register_and_login(client, email, role):
-    client.post(
+    registered = client.post(
         "/v1/auth/register",
         json={"email": email, "password": "pass12345678", "role": role},
     )
+    if role == "contractor":
+        assert registered.status_code == 202
+        from app.models import User
+        with client.test_session_local() as db:
+            db.query(User).filter_by(email=email).one().approval_status = "active"
+            db.commit()
     resp = client.post("/v1/auth/login", json={"email": email, "password": "pass12345678"})
     return resp.json()["access_token"]
 
