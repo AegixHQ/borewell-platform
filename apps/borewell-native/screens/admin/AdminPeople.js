@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { PLATFORM_SPINE_URL, createContractor, listUsers } from "../../services/platform";
+import { PLATFORM_SPINE_URL, approveContractorApplication, createContractor, listContractorApplications, listUsers, rejectContractorApplication } from "../../services/platform";
 import { formatRelative } from "../../theme";
 import { assertValid, chain, emailError, generatePassword, normaliseEmail, passwordError, phoneError, useFieldRefs } from "../../lib/form";
 import { useAction, useLoad, useToast } from "../../lib/hooks";
@@ -31,7 +31,9 @@ export default function AdminPeople() {
   const [filter, setFilter] = useState("all");
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useToast();
+  const review = useAction();
 
+  const applications = useLoad(() => listContractorApplications(PLATFORM_SPINE_URL, session.token), [session.token]);
   const users = useLoad(() => listUsers(PLATFORM_SPINE_URL, session.token), [session.token]);
 
   const counts = useMemo(() => {
@@ -46,6 +48,27 @@ export default function AdminPeople() {
       <PageHeader title="People" subtitle="Every account on the platform" />
 
       <Button title="Add contractor" variant="saffron" trailing onPress={() => setAdding(true)} />
+
+      <Title size={19}>Contractor applications</Title>
+      {!!applications.error && <Alert>{applications.error.message}</Alert>}
+      {applications.loading && !applications.data && <Card><Loading label="Loading applications…" /></Card>}
+      {applications.data?.length === 0 && <Card><EmptyState title="No pending applications">New contractor sign-ups will appear here.</EmptyState></Card>}
+      {(applications.data || []).map((application) => (
+        <Card key={application.user_id}>
+          <Row gap={10}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Body weight="700">{application.email}</Body>
+              <Body size={12} muted>{application.phone || "No phone"} · {application.created_at ? formatRelative(application.created_at) : "just now"}</Body>
+              <Badge tone="saffron">Pending approval</Badge>
+            </View>
+          </Row>
+          <Row gap={8}>
+            <Button title="Reject" variant="light" style={{ flex: 1 }} busy={review.busy} onPress={() => review.run(async () => { await rejectContractorApplication(PLATFORM_SPINE_URL, session.token, application.user_id); await applications.reload(); await users.reload(); setToast("Application rejected"); })} />
+            <Button title="Approve" style={{ flex: 1 }} busy={review.busy} onPress={() => review.run(async () => { await approveContractorApplication(PLATFORM_SPINE_URL, session.token, application.user_id); await applications.reload(); await users.reload(); setToast("Contractor approved"); })} />
+          </Row>
+        </Card>
+      ))}
+      {!!review.error && <Alert>{review.error}</Alert>}
 
       <Pills
         value={filter}
