@@ -206,6 +206,7 @@ services:
       DATABASE_URL: postgresql://borewell:${POSTGRES_PASSWORD}@postgres-platform-spine:5432/platform_spine
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET}
+      PAYMENTS_ENABLED: ${PAYMENTS_ENABLED:-0}
       JWT_EXPIRY_MINUTES: "60"
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}}
       # The interactive docs publish the whole API surface; keep them off in production.
@@ -323,12 +324,13 @@ services:
       DATABASE_URL: postgresql://borewell:${POSTGRES_PASSWORD}@postgres-payments-data:5432/payments_data
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET}
+      PAYMENTS_ENABLED: ${PAYMENTS_ENABLED:-0}
       QUOTATION_SERVICE_URL: http://quotation:8000
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}}
       # The interactive docs publish the whole API surface; keep them off in production.
       ENABLE_API_DOCS: "0"
-      # All three blank = cash-only: create-order answers 502 and the app
-      # offers cash instead. `make prod-check` insists on all-or-none.
+      # New payment creation and both payment methods stay disabled by
+      # default. Keep gateway credentials for historical settlement/webhooks.
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
