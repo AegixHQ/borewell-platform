@@ -268,6 +268,30 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f platform-
 Every service logs structured JSON to stdout - this is sufficient to
 know if something is broken at pilot scale, per that same section.
 
+## 10A. Production operations tools and VM lifecycle
+
+The live Compose stack also includes a protected operations dashboard, Grafana,
+Prometheus, Adminer and RedisInsight. Their URLs, authentication layers,
+database hostnames, monitoring checks, safe restart commands, VM stop/suspend
+guidance and recovery notes are maintained in the dedicated
+[Production Operations Runbook](OPERATIONS.md).
+
+Important operational details:
+
+- Every operations route under `/ops/*` is protected by the shared Traefik
+  BasicAuth middleware. Grafana and PostgreSQL administration have their own
+  additional credentials.
+- Prometheus runs with the `/ops/prometheus/` route prefix. Grafana's
+  provisioned datasource must use
+  `http://prometheus:9090/ops/prometheus/`; the datasource configuration is
+  in `infra/monitoring/grafana/provisioning/datasources/prometheus.yml`.
+- For direct Compose commands, always pass `--env-file .env.prod`. The
+  Makefile deployment helpers load the production environment themselves.
+- Prefer stopping the Compute Engine VM when the pilot is idle. Suspending
+  preserves memory state but incurs saved-memory storage charges; persistent
+  disks and separately allocated IP resources can continue to incur charges
+  while the VM is stopped.
+
 ## 11. What this runbook deliberately does not cover
 
 - **Razorpay account setup and business verification** - creating the
