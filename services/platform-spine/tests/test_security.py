@@ -201,7 +201,7 @@ def test_phone_length_is_bounded(client):
 
 # ---------- contractor accounts can be closed to public sign-up ----------
 def test_contractor_registration_is_open_by_default(client):
-    assert client.post("/v1/auth/register", json={**REG, "role": "contractor"}).status_code == 201
+    assert client.post("/v1/auth/register", json={**REG, "role": "contractor"}).status_code == 202
 
 
 def test_contractor_registration_can_be_closed(client, monkeypatch):
