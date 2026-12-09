@@ -35,3 +35,6 @@ backups/
 *.sql
 *.sql.gz
 *.dump
+
+# Operations dashboard credentials (generated on the production VM; never commit)
+secrets/

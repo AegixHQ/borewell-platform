@@ -177,6 +177,11 @@ services:
       - "80:80"
     volumes:
       - ${CONTAINER_ENGINE_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - ./secrets/ops-dashboard.htpasswd:/etc/traefik/ops-dashboard.htpasswd:ro,Z
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.ops-auth.basicauth.usersfile=/etc/traefik/ops-dashboard.htpasswd"
+      - "traefik.http.middlewares.ops-auth.basicauth.removeheader=true"
     depends_on:
       # condition: service_healthy, not just service_started - now that
       # each backend below has a real healthcheck (added alongside this),
@@ -363,6 +368,11 @@ services:
     image: docker.io/prom/prometheus:v2.55.1
     restart: unless-stopped
     logging: *logging
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.external-url=https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}/ops/prometheus/"
+      - "--web.route-prefix=/ops/prometheus/"
     volumes:
       - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
       - prometheus_data:/prometheus
@@ -381,6 +391,11 @@ services:
     # http://<vm>:9090 if you want that without going through Grafana.
     # ports:
     #   - "9090:9090"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ops-prometheus.rule=PathPrefix(`/ops/prometheus`)"
+      - "traefik.http.routers.ops-prometheus.middlewares=ops-auth"
+      - "traefik.http.services.ops-prometheus.loadbalancer.server.port=9090"
 
   grafana:
     # Provisioned, not clicked-through: infra/monitoring/grafana/provisioning/
@@ -402,6 +417,8 @@ services:
       # no reason to leave it unauthenticated by default; flip this in
       # .env.prod if you genuinely want a public status-page-style view.
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}/ops/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro,Z
@@ -411,6 +428,24 @@ services:
       - "${GRAFANA_BIND_ADDR:-127.0.0.1}:3000:3000"
     depends_on:
       - prometheus
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ops-grafana.rule=PathPrefix(`/ops/grafana`)"
+      - "traefik.http.routers.ops-grafana.middlewares=ops-auth"
+      - "traefik.http.services.ops-grafana.loadbalancer.server.port=3000"
+
+  ops-dashboard:
+    image: docker.io/library/nginx:1.27-alpine
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./infra/ops-dashboard:/usr/share/nginx/html:ro,Z
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ops-dashboard.rule=PathPrefix(`/ops`)"
+      - "traefik.http.middlewares.ops-dashboard-strip.stripprefix.prefixes=/ops"
+      - "traefik.http.routers.ops-dashboard.middlewares=ops-auth,ops-dashboard-strip"
+      - "traefik.http.services.ops-dashboard.loadbalancer.server.port=80"
 
 volumes:
   pg_platform_spine:
