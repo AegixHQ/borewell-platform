@@ -99,7 +99,7 @@ export default function CustomerJob({ params }) {
 
       <Card dark>
         <Eyebrow dark>Now</Eyebrow>
-        <Title dark size={25}>{headline(job.data.status, q, payment)}</Title>
+        <Title dark size={25}>{headline(job.data.status, q)}</Title>
         <CustomerSteps status={job.data.status} dark />
       </Card>
 
@@ -276,8 +276,7 @@ function headline(status, quote) {
   if (status === "service_history") return "Job complete";
   if (status === "completion" || status === "payment") return "Drilling finished";
   if (status === "drilling" || status === "progress") return "Drilling in progress";
-  if (payment?.status === "completed") return "Payment received";
-  if (quote?.status === "approved") return "Approved - ready to pay";
+  if (quote?.status === "approved") return "Quotation approved";
   if (quote?.status === "rejected") return "Waiting for a revised quote";
   if (quote) return "Your quote is ready";
   return "Request received";
@@ -291,10 +290,3 @@ function confidenceTone(confidence) {
   return { high: "green", medium: "saffron", low: "red" }[confidence] || "neutral";
 }
 
-function paymentTone(status) {
-  return { completed: "green", pending: "saffron", failed: "red" }[status] || "neutral";
-}
-
-function paymentLabel(status) {
-  return { completed: "Paid", pending: "Awaiting confirmation", failed: "Failed" }[status] || status;
-}
