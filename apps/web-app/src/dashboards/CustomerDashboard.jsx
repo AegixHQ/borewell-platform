@@ -352,9 +352,6 @@ function JobTrackingScreen({ job }) {
         ))}
       </ol>
 
-
-        </div>
-      )}
     </div>
   );
 }
