@@ -256,6 +256,8 @@ def register(payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
             detail={"code": "EMAIL_TAKEN", "message": "An account with this email already exists."},
         )
     db.refresh(user)
+    if user.role == "contractor":
+        return JSONResponse(status_code=202, content={"application_status": "pending", "message": "Your contractor application is awaiting admin approval."})
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role)
 
@@ -278,6 +280,10 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_CREDENTIALS", "message": "Email or password is incorrect."},
         )
+    if user.role == "contractor" and user.approval_status != "active":
+        code = "CONTRACTOR_APPLICATION_REJECTED" if user.approval_status == "rejected" else "CONTRACTOR_PENDING_APPROVAL"
+        message = "This contractor application was rejected." if user.approval_status == "rejected" else "Your contractor application is awaiting admin approval."
+        raise HTTPException(status_code=403, detail={"code": code, "message": message})
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role)
 
@@ -346,6 +352,10 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
         )
 
     if user is not None:
+        if user.role == "contractor" and user.approval_status != "active":
+            code = "CONTRACTOR_APPLICATION_REJECTED" if user.approval_status == "rejected" else "CONTRACTOR_PENDING_APPROVAL"
+            message = "This contractor application was rejected." if user.approval_status == "rejected" else "Your contractor application is awaiting admin approval."
+            raise HTTPException(status_code=403, detail={"code": code, "message": message})
         if linked_now:
             # A password account made with this email may have been created by
             # someone who never owned the email (registration does not verify
@@ -386,6 +396,8 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
             detail={"code": "EMAIL_TAKEN", "message": "An account with this email already exists."},
         )
     db.refresh(user)
+    if user.role == "contractor":
+        return JSONResponse(status_code=202, content={"application_status": "pending", "message": "Your contractor application is awaiting admin approval."})
     token = create_access_token(str(user.id), user.role)
     return schemas.TokenResponse(access_token=token, role=user.role, new_account=True)
 
@@ -466,6 +478,38 @@ def admin_list_users(
     if limit is not None:
         query = query.offset(offset).limit(limit)
     return [_user_to_summary(u) for u in query.all()]
+
+
+@app.get("/v1/admin/contractor-applications", response_model=list[schemas.UserSummary])
+def list_contractor_applications(db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))):
+    applications = db.query(models.User).filter(
+        models.User.role == "contractor", models.User.approval_status == "pending"
+    ).order_by(models.User.created_at.asc()).all()
+    return [_user_to_summary(user) for user in applications]
+
+
+@app.post("/v1/admin/contractor-applications/{user_id}/approve", response_model=schemas.UserSummary)
+def approve_contractor_application(user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))):
+    user = db.query(models.User).filter(models.User.id == str(user_id), models.User.role == "contractor").first()
+    if user is None:
+        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Contractor application not found."})
+    user.approval_status = "active"
+    db.commit()
+    db.refresh(user)
+    logger.info("admin.contractor_approved admin=%s user_id=%s", claims["sub"], user.id)
+    return _user_to_summary(user)
+
+
+@app.post("/v1/admin/contractor-applications/{user_id}/reject", response_model=schemas.UserSummary)
+def reject_contractor_application(user_id: uuid.UUID, db: Session = Depends(get_db), claims: dict = Depends(require_role("admin"))):
+    user = db.query(models.User).filter(models.User.id == str(user_id), models.User.role == "contractor").first()
+    if user is None:
+        raise HTTPException(status_code=404, detail={"code": "APPLICATION_NOT_FOUND", "message": "Contractor application not found."})
+    user.approval_status = "rejected"
+    db.commit()
+    db.refresh(user)
+    logger.info("admin.contractor_rejected admin=%s user_id=%s", claims["sub"], user.id)
+    return _user_to_summary(user)
 
 
 def _job_to_response(job: models.Job) -> schemas.JobResponse:
