@@ -283,7 +283,7 @@ export default function ContractorJob({ params }) {
             )}
 
             {/* A paid job's quotation is closed: money already moved against it. */}
-            {!readOnly && (!walkIn || q.status !== "approved") && payment?.status !== "completed" && (
+            {!readOnly && (!walkIn || q.status !== "approved") && (
               <Button title={`Edit as v${q.version + 1}`} variant="light" size="sm" onPress={() => setSheet("edit")} />
             )}
           </>
