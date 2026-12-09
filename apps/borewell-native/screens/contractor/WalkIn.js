@@ -71,7 +71,7 @@ export default function WalkIn() {
     <Screen>
       <PageHeader
         title="New walk-in job"
-        subtitle="For a customer who is with you and has no account. You will quote, approve and take payment for them."
+        subtitle="For a customer who is with you and has no account. You can prepare and approve their quotation here."
       />
 
       <Card>
