@@ -1,0 +1,11 @@
+{
+  "$id": "user.deactivated.v1",
+  "type": "object",
+  "required": ["user_id", "role", "deactivated_at"],
+  "properties": {
+    "user_id": { "type": "string", "format": "uuid" },
+    "role": { "type": "string", "enum": ["customer", "contractor", "resource_owner"] },
+    "deactivated_at": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}
