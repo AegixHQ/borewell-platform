@@ -19,6 +19,7 @@ import { chain, useFieldRefs } from "../../lib/form";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
+import LocationControls from "../../components/LocationControls";
 import {
   Alert, Amount, Badge, Body, Button, Card, Divider, Eyebrow, EmptyState, Field, Icon,
   Input, Inset, LoadError, Pills, ReceiptRow, Row, Screen, SkeletonBlock, Tile, Title, Toast,
@@ -235,6 +236,7 @@ function ServiceAreas({ onToast }) {
   const { session } = useSession();
   const [form, setForm] = useState(BLANK_AREA);
   const [point, setPoint] = useState(PILOT_CENTER);
+  const [selectedAddress, setSelectedAddress] = useState(null);
   // Bumped when an existing area is loaded, to remount the map on its
   // centre - SiteMap owns its centre after mount.
   const [mapKey, setMapKey] = useState(0);
@@ -302,7 +304,21 @@ function ServiceAreas({ onToast }) {
       <LoadError load={areas} />
 
       <Card style={{ padding: 0, overflow: "hidden" }}>
-        <SiteMap key={mapKey} draggable onMove={setPoint} areas={areas.data || []} center={point} zoom={10} height={240} />
+        <View style={{ padding: 14, paddingBottom: 0 }}>
+          <LocationControls
+            selectedAddress={selectedAddress}
+            onSelect={(next, address) => { setPoint(next); setSelectedAddress(address); }}
+          />
+        </View>
+        <SiteMap
+          key={mapKey}
+          draggable
+          onMove={(next) => { setPoint(next); setSelectedAddress(null); }}
+          areas={areas.data || []}
+          center={point}
+          zoom={10}
+          height={240}
+        />
         <View style={{ padding: 14, gap: 2 }}>
           <Body size={13} muted>Drag the map to place this area’s centre</Body>
           <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{formatCoords(point.lat, point.lng)}</Body>
