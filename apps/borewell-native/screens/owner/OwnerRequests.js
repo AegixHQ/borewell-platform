@@ -7,7 +7,7 @@
  * straight away. Only one open request per listing at a time (ADR-0004).
  */
 import { useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import {
   RESOURCE_NETWORK_URL, acceptBooking, listBookings, listMyResources, rejectBooking, releaseBooking,
 } from "../../services/platform";
@@ -19,6 +19,15 @@ import {
   Alert, Amount, Badge, Body, Button, Card, EmptyState, Eyebrow, Icon, Inset,
   LoadError, Pills, Row, Screen, Sheet, SkeletonList, Tile, Title, Toast,
 } from "../../components/ui";
+
+function openJobDirections(location) {
+  const params = new URLSearchParams({
+    api: "1",
+    destination: `${location.lat},${location.lng}`,
+    travelmode: "driving",
+  });
+  Linking.openURL(`https://www.google.com/maps/dir/?${params.toString()}`).catch(() => {});
+}
 
 const FILTERS = [
   { value: "pending", label: "Pending" },
@@ -218,6 +227,14 @@ export default function OwnerRequests() {
               <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>
                 {chosen.job_id ? `For job ${shortId(chosen.job_id)}` : "Not linked to a job"}
               </Body>
+              {chosen.job_location && (
+                <Button
+                  title="Navigate to the job site"
+                  variant="light"
+                  size="sm"
+                  onPress={() => openJobDirections(chosen.job_location)}
+                />
+              )}
             </Inset>
             {chosen.message
               ? <Title size={19}>“{chosen.message}”</Title>
