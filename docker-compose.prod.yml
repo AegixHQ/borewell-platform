@@ -297,9 +297,13 @@ services:
       DATABASE_URL: postgresql://borewell:${POSTGRES_PASSWORD}@postgres-resource-network:5432/resource_network
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET}
+      PLATFORM_SPINE_URL: http://platform-spine:8000
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.prod}}
       # The interactive docs publish the whole API surface; keep them off in production.
       ENABLE_API_DOCS: "0"
+    depends_on:
+      platform-spine:
+        condition: service_healthy
     ports:
       - "${SERVICE_BIND_ADDR:-0.0.0.0}:8003:8000"
     healthcheck:
