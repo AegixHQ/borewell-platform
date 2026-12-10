@@ -169,6 +169,43 @@ def test_only_an_admin_can_list_accounts(client, role):
     assert client.get("/v1/admin/users", headers=_h(token)).status_code == 403
 
 
+def test_admin_can_update_an_account_phone_without_changing_its_identity(client, admin):
+    _register(client, "editable@example.com", "customer")
+    account = next(
+        u for u in client.get("/v1/admin/users", headers=_h(admin)).json()
+        if u["email"] == "editable@example.com"
+    )
+
+    updated = client.patch(
+        f"/v1/admin/users/{account['user_id']}",
+        json={"phone": "9876543210"},
+        headers=_h(admin),
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["phone"] == "9876543210"
+    assert updated.json()["email"] == "editable@example.com"
+    assert updated.json()["role"] == "customer"
+    assert "password_hash" not in updated.json()
+
+    invalid = client.patch(
+        f"/v1/admin/users/{account['user_id']}",
+        json={"phone": "12345"},
+        headers=_h(admin),
+    )
+    assert invalid.status_code == 422
+
+
+@pytest.mark.parametrize("role", ["customer", "contractor", "resource_owner"])
+def test_only_admin_can_update_an_account(client, role):
+    token = _register(client, f"{role}-edit@example.com", role)
+    response = client.patch(
+        "/v1/admin/users/00000000-0000-0000-0000-000000000001",
+        json={"phone": "9876543210"},
+        headers=_h(token),
+    )
+    assert response.status_code == 403
+
+
 # ---------- a rig owner must not read customers' jobs ----------
 def test_resource_owner_cannot_read_jobs(client):
     customer = _register(client, "job.owner@example.com", "customer")
