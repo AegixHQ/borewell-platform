@@ -304,7 +304,7 @@ export function Pills({ value, onChange, options, dark, accessibilityLabel }) {
           >
             <Text style={{ fontWeight: "700", fontSize: 14, color: fg }}>{option.label}</Text>
             {option.count !== undefined && (
-              <Text style={{ fontSize: 12, fontWeight: "700", opacity: active ? 0.8 : 1, color: active ? fg : colors.muted, fontVariant: ["tabular-nums"] }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", opacity: active ? 0.8 : 1, color: active ? fg : dark ? colors.onChromeMuted : colors.muted, fontVariant: ["tabular-nums"] }}>
                 {option.count}
               </Text>
             )}
