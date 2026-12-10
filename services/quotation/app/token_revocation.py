@@ -1,4 +1,5 @@
 import os
+import time
 
 import redis
 
@@ -25,11 +26,12 @@ def _get_client():
     return _client
 
 
-def is_user_revoked(user_id: str) -> bool:
+def is_token_revoked(user_id: str, issued_at: int | float) -> bool:
     try:
-        return bool(_get_client().exists(f"{REVOCATION_KEY_PREFIX}{user_id}"))
+        revoked_at = _get_client().get(f"{REVOCATION_KEY_PREFIX}{user_id}")
     except redis.RedisError as exc:
         raise TokenRevocationUnavailable("Shared token revocation store is unavailable.") from exc
+    return revoked_at is not None and float(issued_at) <= float(revoked_at)
 
 
 def revoke_user_tokens(user_id: str, ttl_seconds: int = DEFAULT_TOKEN_TTL_SECONDS) -> None:
@@ -38,7 +40,7 @@ def revoke_user_tokens(user_id: str, ttl_seconds: int = DEFAULT_TOKEN_TTL_SECOND
     try:
         _get_client().set(
             f"{REVOCATION_KEY_PREFIX}{user_id}",
-            "1",
+            repr(time.time()),
             ex=ttl_seconds,
         )
     except redis.RedisError as exc:
