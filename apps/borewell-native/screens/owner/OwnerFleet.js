@@ -21,6 +21,7 @@ import { chain, useFieldRefs } from "../../lib/form";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
+import LocationControls from "../../components/LocationControls";
 import {
   Alert, Badge, Body, Button, Card, Divider, EmptyState, Field, Icon, Input, LoadError,
   Pills, Row, Screen, Sheet, SkeletonList, Tile, Toast,
@@ -126,6 +127,7 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
   const [point, setPoint] = useState(
     resource.lat !== null && resource.lat !== undefined ? { lat: resource.lat, lng: resource.lng } : PILOT_CENTER
   );
+  const [selectedAddress, setSelectedAddress] = useState(null);
 
   const refs = useFieldRefs(3); // name, vehicle, hourly rate (notes is multiline: Enter stays a newline)
   const [showErrors, setShowErrors] = useState(false);
@@ -223,9 +225,19 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
         <Input value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} placeholder="e.g. Crew of 4 included" multiline />
       </Field>
 
-      <Field label="Where is it based?" hint="Drag the map to set the point contractors search against">
+      <Field label="Where is it based?" hint="Search for an address, use your location, or drag the map pin.">
+        <LocationControls
+          selectedAddress={selectedAddress}
+          onSelect={(next, address) => { setPoint(next); setSelectedAddress(address); }}
+        />
         <View style={{ borderRadius: 18, overflow: "hidden" }}>
-          <SiteMap draggable onMove={setPoint} center={point} zoom={11} height={200} />
+          <SiteMap
+            draggable
+            onMove={(next) => { setPoint(next); setSelectedAddress(null); }}
+            center={point}
+            zoom={11}
+            height={200}
+          />
         </View>
       </Field>
       <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{formatCoords(point.lat, point.lng)}</Body>
