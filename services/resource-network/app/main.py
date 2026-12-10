@@ -1,11 +1,10 @@
-import json
 import logging
 import os
 import time
 import uuid
 from math import isfinite
-from urllib.error import HTTPError, URLError
-from urllib.request import Request as UrlRequest, urlopen
+
+import httpx
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -385,27 +384,28 @@ def _fetch_job_location(job_id: str, authorization: str) -> tuple[float, float]:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "MISSING_TOKEN", "message": "Authorization token is required."},
         )
-    request = UrlRequest(
-        f"{PLATFORM_SPINE_URL}/v1/jobs/{job_id}",
-        headers={"Authorization": authorization, "Accept": "application/json"},
-    )
     try:
-        with urlopen(request, timeout=4) as response:
-            job = json.loads(response.read())
-    except HTTPError as exc:
-        if exc.code == 404:
+        response = httpx.get(
+            f"{PLATFORM_SPINE_URL}/v1/jobs/{job_id}",
+            headers={"Authorization": authorization, "Accept": "application/json"},
+            timeout=4.0,
+        )
+        if response.status_code == 404:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "JOB_NOT_FOUND", "message": "The linked job was not found."},
             )
+        response.raise_for_status()
+        job = response.json()
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail={"code": "JOB_LOCATION_UNAVAILABLE", "message": "Could not verify the linked job location."},
-        ) from exc
-    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail={"code": "JOB_LOCATION_UNAVAILABLE", "message": "Could not verify the linked job location."},
+            detail={
+                "code": "JOB_LOCATION_UNAVAILABLE",
+                "message": "Could not verify the linked job location.",
+            },
         ) from exc
 
     location = job.get("location") if isinstance(job, dict) else None
@@ -421,7 +421,10 @@ def _fetch_job_location(job_id: str, authorization: str) -> tuple[float, float]:
     ):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail={"code": "JOB_LOCATION_UNAVAILABLE", "message": "The linked job has no valid site location."},
+            detail={
+                "code": "JOB_LOCATION_UNAVAILABLE",
+                "message": "The linked job has no valid site location.",
+            },
         )
     return float(lat), float(lng)
 
