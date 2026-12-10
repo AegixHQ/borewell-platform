@@ -18,10 +18,9 @@
  * usage requirements. Geoapify's Free plan requires Geoapify and OSM
  * attribution; the app links both labels to their respective sites.
  *
- * Note for anyone extending this: POST /v1/resources/match does NOT return
- * lat/lng for the resources it ranks (only distance_km - see
- * packages/contracts/openapi/resource-network.yaml), so nearby rigs cannot
- * be drawn as pins yet. That needs a backend change, not a frontend one.
+ * POST /v1/resources/match now returns resource lat/lng under the merged
+ * contract, so callers can render marketplace pins. Keep the straight-line
+ * distance label distinct from road distance and ETA.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Image, Linking, PanResponder, Pressable, Text, View } from "react-native";
