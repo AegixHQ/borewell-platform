@@ -90,6 +90,7 @@ export default function SiteMap({
   draggable = false,
   circle,
   areas = [],
+  markers = [],
   height = 220,
   interactive = true,
 }) {
@@ -227,6 +228,10 @@ export default function SiteMap({
         <CircleOverlay screen={toScreen(circle.lat, circle.lng)} radiusPx={(circle.radiusKm * 1000) / metresPerPixel(circle.lat, zoom)} />
       )}
 
+      {markers.filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng)).map((item) => (
+        <ResourceMarker key={item.resource_id} screen={toScreen(item.lat, item.lng)} />
+      ))}
+
       {pinAt && <Pin screen={toScreen(pinAt.lat, pinAt.lng)} />}
 
       {draggable && (
@@ -287,6 +292,25 @@ function CircleOverlay({ screen, radiusPx }) {
         borderWidth: 2,
         borderColor: colors.chrome,
         borderStyle: "dashed",
+      }}
+    />
+  );
+}
+
+function ResourceMarker({ screen }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: screen.left - 8,
+        top: screen.top - 8,
+        width: 16,
+        height: 16,
+        borderRadius: 8,
+        backgroundColor: colors.green,
+        borderWidth: 2,
+        borderColor: colors.surface,
       }}
     />
   );
