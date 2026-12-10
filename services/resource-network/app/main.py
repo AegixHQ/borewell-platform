@@ -494,6 +494,49 @@ def create_booking_request(
     return _booking_to_response(booking)
 
 
+@app.get("/v1/bookings/deletion-check/{user_id}")
+def check_user_deletion_bookings(
+    user_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    claims: dict = Depends(require_role("customer", "resource_owner", "contractor", "admin")),
+):
+    """Preflight resource obligations before account deactivation.
+
+    Only the target user or an administrator may inspect the target's
+    booking counts. Accepted bookings block deletion; pending requests are
+    reported separately and can be cancelled during the deactivation step.
+    Completed/rejected/cancelled records remain untouched as history.
+    """
+    target_id = str(user_id)
+    if claims["role"] != "admin" and claims["sub"] != target_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "FORBIDDEN",
+                "message": "You can only check deletion obligations for your own account.",
+            },
+        )
+
+    if claims["role"] == "resource_owner":
+        base = db.query(models.BookingRequest).filter(models.BookingRequest.owner_id == target_id)
+    elif claims["role"] == "contractor":
+        base = db.query(models.BookingRequest).filter(models.BookingRequest.contractor_id == target_id)
+    else:
+        # A customer/admin target has no role-scoped booking relationship in
+        # resource-network; admin may still check a contractor/owner by target
+        # role only when the role is supplied by platform-spine. The generic
+        # endpoint therefore reports zero for customer/admin tokens.
+        base = db.query(models.BookingRequest).filter(False)
+
+    active_count = base.filter(models.BookingRequest.status == "accepted").count()
+    pending_count = base.filter(models.BookingRequest.status == "pending").count()
+    return {
+        "user_id": target_id,
+        "active_booking_count": active_count,
+        "pending_booking_count": pending_count,
+    }
+
+
 @app.get("/v1/bookings", response_model=list[schemas.BookingRequestResponse])
 def list_bookings(
     status_filter: str | None = None,
