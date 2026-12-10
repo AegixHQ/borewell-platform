@@ -126,7 +126,8 @@ export default function WalkIn() {
             <Loading label="Loading the map…" />
           </View>
         ) : (
-          <View style={{ padding: 16, paddingBottom: 0 }}>
+          <>
+            <View style={{ padding: 16, paddingBottom: 0 }}>
             <LocationControls
               selectedAddress={selectedAddress}
               onSelect={(next, address) => { setPinned(next); setSelectedAddress(address); }}
@@ -140,6 +141,7 @@ export default function WalkIn() {
             zoom={11}
             height={260}
           />
+          </>
         )}
         <View style={{ padding: 16, gap: 10 }}>
           <Row gap={12}>
