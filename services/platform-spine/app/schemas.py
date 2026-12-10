@@ -66,6 +66,16 @@ class AdminCreateContractorRequest(BaseModel):
     _phone = field_validator("phone")(_indian_mobile)
 
 
+class AdminUpdateUserRequest(BaseModel):
+    """Fields an administrator may safely edit without changing account identity or role."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phone: Optional[str] = Field(default=None, max_length=20)
+
+    _phone = field_validator("phone")(_indian_mobile)
+
+
 class UserSummary(BaseModel):
     user_id: uuid.UUID
     email: str
