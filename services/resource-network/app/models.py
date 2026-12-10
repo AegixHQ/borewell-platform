@@ -77,6 +77,8 @@ class BookingRequest(Base):
     owner_id = Column(String(36), nullable=False, index=True)
     contractor_id = Column(String(36), nullable=False, index=True)
     job_id = Column(String(36), nullable=True)
+    job_lat = Column(Float, nullable=True)
+    job_lng = Column(Float, nullable=True)
     status = Column(
         SAEnum(*BOOKING_STATUSES, name="booking_status"), nullable=False, default="pending"
     )

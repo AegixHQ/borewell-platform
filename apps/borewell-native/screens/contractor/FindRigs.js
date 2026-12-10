@@ -7,7 +7,7 @@
  * around a job's coordinates (ADR-0004).
  */
 import { useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import {
   PLATFORM_SPINE_URL, RESOURCE_NETWORK_URL,
   createBookingRequest, getJob, listBookings, listMyJobs, matchResources,
@@ -33,6 +33,16 @@ function typeLabel(value) {
 function distanceLabel(km) {
   if (km === null || km === undefined) return "distance unknown";
   return km < 1 ? "under 1 km away" : `${Number(km).toFixed(1)} km away`;
+}
+
+function openDirections(origin, destination) {
+  const params = new URLSearchParams({
+    api: "1",
+    origin: `${origin.lat},${origin.lng}`,
+    destination: `${destination.lat},${destination.lng}`,
+    travelmode: "driving",
+  });
+  Linking.openURL(`https://www.google.com/maps/dir/?${params.toString()}`).catch(() => {});
 }
 
 export default function FindRigs({ params }) {
@@ -165,6 +175,7 @@ function RigSearch({ jobId }) {
           marker={job.data.location}
           center={job.data.location}
           circle={{ ...job.data.location, radiusKm: 10 }}
+          markers={results.data || []}
           zoom={10}
           height={180}
         />
@@ -253,6 +264,13 @@ function RigSearch({ jobId }) {
               <KeyValue k="Rate" v={selected.hourly_rate ? `${formatInr(selected.hourly_rate)}/hr` : "On ask"} />
               <KeyValue k="Status" v={RESOURCE_STATUS_LABELS[selected.status] || selected.status} />
             </Row>
+            {Number.isFinite(selected.lat) && Number.isFinite(selected.lng) && (
+              <Button
+                title="Route from this rig to the job site"
+                variant="light"
+                onPress={() => openDirections(selected, job.data.location)}
+              />
+            )}
             {existing ? (
               <Alert tone="info">
                 You already have a {BOOKING_STATUS_LABELS[existing.status].toLowerCase()} request on this rig.

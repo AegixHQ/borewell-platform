@@ -4,6 +4,14 @@
     "slug": "borewell-native",
     "version": "1.0.0",
     "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Borewell uses your location to place the borewell site pin and help you find routes. Location is used only when you choose this feature."
+        }
+      ]
+    ],
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {

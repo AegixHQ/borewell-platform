@@ -19,6 +19,7 @@ import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
+import LocationControls from "../../components/LocationControls";
 import {
   Alert, Body, Button, Card, Icon, JobTypeIcon, LoadError, Loading, OptionRow, Row, Screen, Tile, Title,
 } from "../../components/ui";
@@ -28,6 +29,8 @@ export default function NewRequest() {
   const { replace } = useNav();
   const { busy, error, run } = useAction();
   const [pinned, setPinned] = useState(null);
+  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [mapKey, setMapKey] = useState(0);
   const [jobType, setJobType] = useState("agricultural");
 
   const areas = useLoad(() => listServiceAreas(RESOURCE_NETWORK_URL, session.token), [session.token]);
@@ -57,7 +60,7 @@ export default function NewRequest() {
     <Screen>
       <PageHeader
         title="Where should we drill?"
-        subtitle="Drag the map to put the pin on your site. The closer it is, the better the depth estimate."
+        subtitle="Search for an address, use your location, or drag the map pin to your site."
       />
 
       <LoadError load={areas} />
@@ -70,7 +73,27 @@ export default function NewRequest() {
             <Loading label="Loading the map…" />
           </View>
         ) : (
-          <SiteMap draggable onMove={setPinned} areas={areas.data || []} center={start} zoom={11} height={300} />
+          <>
+            <View style={{ padding: 16, paddingBottom: 0 }}>
+          <LocationControls
+            selectedAddress={selectedAddress}
+            onSelect={(next, address) => {
+              setPinned(next);
+              setSelectedAddress(address);
+              setMapKey((key) => key + 1);
+            }}
+          />
+        </View>
+        <SiteMap
+          key={mapKey}
+          draggable
+          onMove={(next) => { setPinned(next); setSelectedAddress(null); }}
+          areas={areas.data || []}
+          center={point}
+          zoom={11}
+            height={300}
+          />
+          </>
         )}
         <View style={{ padding: 16, gap: 10 }}>
           <Row gap={12}>

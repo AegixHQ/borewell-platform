@@ -110,6 +110,8 @@ class ResourceMatchResult(BaseModel):
     hourly_rate: Optional[Decimal] = None
     vehicle_type: Optional[str] = None
     distance_km: float
+    lat: float
+    lng: float
 
 
 class ServiceAreaUpsertRequest(BaseModel):
@@ -159,12 +161,18 @@ class BookingRequestCreate(BaseModel):
     message: Optional[str] = Field(default=None, max_length=1000)
 
 
+class JobLocation(BaseModel):
+    lat: float
+    lng: float
+
+
 class BookingRequestResponse(BaseModel):
     booking_id: uuid.UUID
     resource_id: uuid.UUID
     owner_id: uuid.UUID
     contractor_id: uuid.UUID
     job_id: Optional[uuid.UUID] = None
+    job_location: Optional[JobLocation] = None
     status: str
     message: Optional[str] = None
     created_at: datetime

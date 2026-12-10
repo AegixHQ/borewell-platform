@@ -18,10 +18,9 @@
  * usage requirements. Geoapify's Free plan requires Geoapify and OSM
  * attribution; the app links both labels to their respective sites.
  *
- * Note for anyone extending this: POST /v1/resources/match does NOT return
- * lat/lng for the resources it ranks (only distance_km - see
- * packages/contracts/openapi/resource-network.yaml), so nearby rigs cannot
- * be drawn as pins yet. That needs a backend change, not a frontend one.
+ * POST /v1/resources/match now returns resource lat/lng under the merged
+ * contract, so callers can render marketplace pins. Keep the straight-line
+ * distance label distinct from road distance and ETA.
  */
 import { useMemo, useState } from "react";
 import { Image, Linking, PanResponder, Pressable, Text, View } from "react-native";
@@ -90,6 +89,7 @@ export default function SiteMap({
   draggable = false,
   circle,
   areas = [],
+  markers = [],
   height = 220,
   interactive = true,
 }) {
@@ -97,6 +97,7 @@ export default function SiteMap({
   const [zoom, setZoom] = useState(initialZoom);
   const [centre, setCentre] = useState(start);
   const [width, setWidth] = useState(0);
+
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [providerIdx, setProviderIdx] = useState(preferred);
   const provider = PROVIDERS[providerIdx] || null;
@@ -130,7 +131,7 @@ export default function SiteMap({
           if (draggable && onMove) onMove(next);
         },
       }),
-    [interactive, centre, zoom, draggable, onMove]
+    [interactive, centre, zoom, draggable, onMove, setDrag]
   );
 
   if (width === 0) {
@@ -216,6 +217,10 @@ export default function SiteMap({
         <CircleOverlay screen={toScreen(circle.lat, circle.lng)} radiusPx={(circle.radiusKm * 1000) / metresPerPixel(circle.lat, zoom)} />
       )}
 
+      {markers.filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng)).map((item) => (
+        <ResourceMarker key={item.resource_id} screen={toScreen(item.lat, item.lng)} />
+      ))}
+
       {pinAt && <Pin screen={toScreen(pinAt.lat, pinAt.lng)} />}
 
       {draggable && (
@@ -276,6 +281,25 @@ function CircleOverlay({ screen, radiusPx }) {
         borderWidth: 2,
         borderColor: colors.chrome,
         borderStyle: "dashed",
+      }}
+    />
+  );
+}
+
+function ResourceMarker({ screen }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: screen.left - 8,
+        top: screen.top - 8,
+        width: 16,
+        height: 16,
+        borderRadius: 8,
+        backgroundColor: colors.green,
+        borderWidth: 2,
+        borderColor: colors.surface,
       }}
     />
   );

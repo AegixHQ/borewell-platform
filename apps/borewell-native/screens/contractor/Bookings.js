@@ -3,7 +3,7 @@
  * apps/web-app/src/pages/contractor/Bookings.jsx.
  */
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { RESOURCE_NETWORK_URL, listBookings, releaseBooking } from "../../services/platform";
 import { BOOKING_STATUS_LABELS, bookingTone, formatRelative, shortId } from "../../theme";
 import { useAction, useLoad, useRefresh, useToast } from "../../lib/hooks";
@@ -13,6 +13,15 @@ import { PageHeader } from "../../components/AppShell";
 import {
   Badge, Body, Button, Card, Confirm, EmptyState, Icon, LoadError, Pills, Row, Screen, SkeletonList, Tile, Toast, focusRing,
 } from "../../components/ui";
+
+function openJobDirections(location) {
+  const params = new URLSearchParams({
+    api: "1",
+    destination: `${location.lat},${location.lng}`,
+    travelmode: "driving",
+  });
+  Linking.openURL(`https://www.google.com/maps/dir/?${params.toString()}`).catch(() => {});
+}
 
 const FILTERS = [
   { value: "all", label: "All" },
@@ -116,6 +125,14 @@ export default function Bookings() {
             </View>
           </Row>
           </Pressable>
+          {b.job_location && (
+            <Button
+              title="Navigate to job site"
+              variant="light"
+              size="sm"
+              onPress={() => openJobDirections(b.job_location)}
+            />
+          )}
           {b.status === "accepted" && (
             <Button
               title="Done with this rig - release it"

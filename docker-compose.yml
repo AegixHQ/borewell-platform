@@ -134,10 +134,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      platform-spine:
+        condition: service_started
     environment:
       DATABASE_URL: postgresql://borewell:borewell@postgres-resource-network:5432/resource_network
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: dev-only-secret-change-in-production
+      PLATFORM_SPINE_URL: http://platform-spine:8000
       ALLOWED_ORIGINS: "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:8081,http://localhost:19006"
     ports:
       - "8003:8000"
