@@ -119,9 +119,9 @@ def test_google_contractor_application_is_allowed_but_stays_pending_when_passwor
     assert resp.json()["application_status"] == "pending"
     assert "access_token" not in resp.json()
 
-    login = client.post("/v1/auth/login", json={"email": "asha@gmail.com", "password": "any-password-123"})
-    assert login.status_code == 403
-    assert login.json()["error"]["code"] == "CONTRACTOR_PENDING_APPROVAL"
+    retry = sign_in(client, id_token(), role="contractor")
+    assert retry.status_code == 403
+    assert retry.json()["error"]["code"] == "CONTRACTOR_PENDING_APPROVAL"
 
 
 def test_admin_account_cannot_sign_in_with_google(client):
