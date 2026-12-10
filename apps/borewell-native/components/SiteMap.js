@@ -141,7 +141,7 @@ export default function SiteMap({
           if (draggable && onMove) onMove(next);
         },
       }),
-    [interactive, centre, zoom, draggable, onMove]
+    [interactive, centre, zoom, draggable, onMove, setDrag]
   );
 
   if (width === 0) {
