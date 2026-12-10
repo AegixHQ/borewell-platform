@@ -95,6 +95,15 @@ Reported honestly, per the root AGENTS.md:
   agreed*, then *Record cash received* (job shows Paid, "Walk-in" badge on the
   Board); the customer account does not see the job. Not run against the real
   services from the app (the backend behaviour is covered by each service's tests).
+- UI/UX pass (shared states in `components/ui.js`: pressed/hover/keyboard
+  focus, accessibility roles and labels, skeletons, `LoadError` with retry,
+  per-field validation, confirmations before decline/reject/release/sign-out,
+  pull-to-refresh, content capped at `layout.content` on wide screens):
+  `npm run lint` clean, iOS and Android bundles build, and headless against
+  `services/demo.js` every tab of all four roles was walked at 390, 820 and
+  1366 px wide with no console or page errors, plus scripted checks of each
+  confirmation, form error and the keyboard-only focus ring. Pull-to-refresh
+  and the native focus style were not exercised (they need a device).
 - **Not** run on a physical device or a simulator, and not yet run against
   the real four services from a phone. The web preview exercises the same
   JavaScript, but layout on a real device, `expo-secure-store` and the

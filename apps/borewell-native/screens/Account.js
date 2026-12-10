@@ -2,6 +2,7 @@
  * Who you are signed in as, what this build is talking to, and the way out.
  * The web app puts sign-out in the top nav; on a phone it needs a home.
  */
+import { useState } from "react";
 import { View } from "react-native";
 import {
   DEMO_MODE, PLATFORM_SPINE_URL, QUOTATION_URL, RESOURCE_NETWORK_URL,
@@ -10,7 +11,7 @@ import { colors } from "../theme";
 import { useSession } from "../lib/session";
 import { PageHeader } from "../components/AppShell";
 import {
-  Alert, Avatar, Body, Button, Card, Inset, Row, Screen, Title,
+  Alert, Avatar, Body, Button, Card, Confirm, Inset, Row, Screen, Title,
 } from "../components/ui";
 
 const ROLE_LABELS = {
@@ -23,6 +24,8 @@ const ROLE_LABELS = {
 export default function Account() {
   const { session, signOut } = useSession();
   const initials = (session.email || "?").slice(0, 2).toUpperCase();
+  // Same confirmation as the sign-out button in the top bar.
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <Screen>
@@ -33,7 +36,7 @@ export default function Account() {
           <Avatar initials={initials} size={54} />
           <View style={{ flex: 1, gap: 2 }}>
             <Title size={19}>{ROLE_LABELS[session.role] || session.role}</Title>
-            <Body size={13} muted>{session.email}</Body>
+            <Body size={13} muted numberOfLines={1}>{session.email}</Body>
           </View>
         </Row>
         <Body size={13} muted>
@@ -68,10 +71,19 @@ export default function Account() {
         </Card>
       )}
 
-      <Button title="Sign out" variant="light" onPress={signOut} />
+      <Button title="Sign out" variant="light" onPress={() => setConfirming(true)} />
       <Body size={12} muted style={{ textAlign: "center", color: colors.muted }}>
         Borewell Platform · Madurai pilot
       </Body>
+
+      <Confirm
+        visible={confirming}
+        title="Sign out?"
+        body="You'll need your email and password to get back in."
+        confirmLabel="Sign out"
+        onConfirm={() => { setConfirming(false); signOut(); }}
+        onClose={() => setConfirming(false)}
+      />
     </Screen>
   );
 }

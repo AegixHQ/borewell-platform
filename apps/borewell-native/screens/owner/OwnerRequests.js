@@ -11,13 +11,13 @@ import { View } from "react-native";
 import {
   RESOURCE_NETWORK_URL, acceptBooking, listBookings, listMyResources, rejectBooking, releaseBooking,
 } from "../../services/platform";
-import { BOOKING_STATUS_LABELS, bookingTone, formatInr, formatRelative } from "../../theme";
-import { useAction, useLoad, useToast } from "../../lib/hooks";
+import { BOOKING_STATUS_LABELS, bookingTone, formatInr, formatRelative, shortId } from "../../theme";
+import { useAction, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import {
   Alert, Amount, Badge, Body, Button, Card, EmptyState, Eyebrow, Icon, Inset,
-  Loading, Pills, Row, Screen, Sheet, Tile, Title, Toast,
+  LoadError, Pills, Row, Screen, Sheet, SkeletonList, Tile, Title, Toast,
 } from "../../components/ui";
 
 const FILTERS = [
@@ -33,6 +33,8 @@ export default function OwnerRequests() {
   const [toast, setToast] = useToast();
   const [filter, setFilter] = useState("pending");
   const [selected, setSelected] = useState(null);
+  // "decline" | "release" while the sheet is asking "are you sure?"
+  const [confirming, setConfirming] = useState(null);
   const action = useAction();
 
   const resources = useLoad(() => listMyResources(RESOURCE_NETWORK_URL, session.token), [session.token], { pollMs: 30000 });
@@ -41,6 +43,19 @@ export default function OwnerRequests() {
   const all = bookings.data || [];
   const list = all.filter((b) => filter === "all" || b.status === filter);
   const pending = all.filter((b) => b.status === "pending");
+  const refresh = useRefresh(bookings, resources);
+
+  function open(booking) {
+    action.setError(null);
+    setConfirming(null);
+    setSelected(booking.booking_id);
+  }
+
+  function close() {
+    if (action.busy) return;
+    setSelected(null);
+    setConfirming(null);
+  }
 
   function resourceFor(booking) {
     return (resources.data || []).find((r) => r.resource_id === booking.resource_id);
@@ -52,7 +67,8 @@ export default function OwnerRequests() {
         if (accept) await acceptBooking(RESOURCE_NETWORK_URL, session.token, booking.booking_id);
         else await rejectBooking(RESOURCE_NETWORK_URL, session.token, booking.booking_id);
         setSelected(null);
-        setToast(accept ? "Booking accepted" : "Request declined");
+        setConfirming(null);
+        setToast(accept ? "Booking accepted - the rig is reserved" : "Request declined");
         await Promise.all([bookings.reload(), resources.reload({ quiet: true })]);
       },
       {
@@ -68,6 +84,7 @@ export default function OwnerRequests() {
     await action.run(async () => {
       await releaseBooking(RESOURCE_NETWORK_URL, session.token, booking.booking_id);
       setSelected(null);
+      setConfirming(null);
       setToast("Rig is available again");
       await Promise.all([bookings.reload(), resources.reload({ quiet: true })]);
     });
@@ -77,7 +94,7 @@ export default function OwnerRequests() {
   const chosenResource = chosen ? resourceFor(chosen) : null;
 
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader
         title="Booking requests"
         subtitle={pending.length
@@ -85,9 +102,15 @@ export default function OwnerRequests() {
           : "No requests waiting right now"}
       />
 
-      {!!bookings.error && <Alert>{bookings.error.message}</Alert>}
+      <LoadError load={bookings} />
+      <LoadError load={resources} />
 
-      <Card dark>
+      <Card
+        dark
+        onPress={pending.length ? () => setFilter("pending") : undefined}
+        accessibilityLabel={`${pending.length} ${pending.length === 1 ? "request" : "requests"} waiting`}
+        accessibilityHint={pending.length ? "Shows the pending requests" : undefined}
+      >
         <Row>
           <Eyebrow dark>Requests waiting</Eyebrow>
           <View style={{ flex: 1 }} />
@@ -100,6 +123,7 @@ export default function OwnerRequests() {
       </Card>
 
       <Pills
+        accessibilityLabel="Filter requests by status"
         value={filter}
         onChange={setFilter}
         options={FILTERS.map((f) => ({
@@ -108,11 +132,17 @@ export default function OwnerRequests() {
         }))}
       />
 
-      {bookings.loading && !bookings.data && <Card><Loading /></Card>}
+      {bookings.loading && !bookings.data && <SkeletonList count={2} label="Loading requests" />}
 
       {bookings.data && list.length === 0 && (
         <Card>
-          <EmptyState title="Nothing waiting">
+          <EmptyState
+            title={filter === "pending" ? "Nothing waiting" : "No requests here"}
+            icon="inbox"
+            action={filter !== "all" && all.length > 0
+              ? <Button title="Show all requests" variant="light" size="sm" onPress={() => setFilter("all")} />
+              : undefined}
+          >
             When a contractor requests one of your listings, it appears here to accept or decline.
           </EmptyState>
         </Card>
@@ -121,11 +151,16 @@ export default function OwnerRequests() {
       {list.map((b) => {
         const res = resourceFor(b);
         return (
-          <Card key={b.booking_id} onPress={() => setSelected(b.booking_id)}>
+          <Card
+            key={b.booking_id}
+            onPress={() => open(b)}
+            accessibilityLabel={`${res ? res.name : "A listing of yours"}, contractor request ${formatRelative(b.created_at)}, ${BOOKING_STATUS_LABELS[b.status]}`}
+            accessibilityHint={b.status === "pending" ? "Opens the request to accept or decline" : "Opens the request"}
+          >
             <Row gap={12}>
-              <Tile><Icon name="briefcase" /></Tile>
+              <Tile tone={b.status === "pending" ? "saffron" : "ground"}><Icon name="briefcase" /></Tile>
               <View style={{ flex: 1, gap: 2 }}>
-                <Body weight="700">{res ? res.name : "A listing of yours"}</Body>
+                <Body weight="700" numberOfLines={1}>{res ? res.name : "A listing of yours"}</Body>
                 <Body size={13} muted>Contractor request · {formatRelative(b.created_at)}</Body>
               </View>
               <Badge tone={bookingTone(b.status)}>{BOOKING_STATUS_LABELS[b.status]}</Badge>
@@ -137,11 +172,21 @@ export default function OwnerRequests() {
       <Sheet
         visible={!!chosen}
         title={chosenResource?.name || "Your listing"}
-        onClose={() => setSelected(null)}
+        onClose={close}
         actions={
-          chosen?.status === "pending" ? (
+          confirming === "decline" ? (
             <Row gap={10}>
-              <Button title="Decline" variant="light" style={{ flex: 1 }} onPress={() => respond(chosen, false)} />
+              <Button title="Keep request" variant="light" style={{ flex: 1 }} disabled={action.busy} onPress={() => setConfirming(null)} />
+              <Button title="Yes, decline" variant="danger" style={{ flex: 1.4 }} busy={action.busy} onPress={() => respond(chosen, false)} />
+            </Row>
+          ) : confirming === "release" ? (
+            <Row gap={10}>
+              <Button title="Not yet" variant="light" style={{ flex: 1 }} disabled={action.busy} onPress={() => setConfirming(null)} />
+              <Button title="Mark available" variant="saffron" style={{ flex: 1.4 }} busy={action.busy} onPress={() => release(chosen)} />
+            </Row>
+          ) : chosen?.status === "pending" ? (
+            <Row gap={10}>
+              <Button title="Decline" variant="light" style={{ flex: 1 }} disabled={action.busy} onPress={() => { action.setError(null); setConfirming("decline"); }} />
               <Button
                 title={action.busy ? "Working…" : "Accept"}
                 variant="saffron"
@@ -152,10 +197,9 @@ export default function OwnerRequests() {
             </Row>
           ) : chosen?.status === "accepted" ? (
             <Button
-              title={action.busy ? "Working…" : "Job finished - mark rig available"}
+              title="Job finished - mark rig available"
               variant="saffron"
-              busy={action.busy}
-              onPress={() => release(chosen)}
+              onPress={() => { action.setError(null); setConfirming("release"); }}
             />
           ) : null
         }
@@ -172,12 +216,21 @@ export default function OwnerRequests() {
                 </Body>
               </Row>
               <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>
-                Job {chosen.job_id ? chosen.job_id.slice(0, 8) : "not linked"}
+                {chosen.job_id ? `For job ${shortId(chosen.job_id)}` : "Not linked to a job"}
               </Body>
             </Inset>
             {chosen.message
               ? <Title size={19}>“{chosen.message}”</Title>
               : <Body muted>No note from the contractor.</Body>}
+            {confirming === "decline" && (
+              <Alert tone="info">Decline this request? The contractor is told, and your listing stays open for other requests.</Alert>
+            )}
+            {confirming === "release" && (
+              <Alert tone="info">Only do this once the rig is back with you. It becomes searchable and bookable again straight away.</Alert>
+            )}
+            {!confirming && chosen.status === "pending" && (
+              <Body size={13} muted>Accepting reserves this listing for the contractor until you mark it available again.</Body>
+            )}
             {!!action.error && <Alert>{action.error}</Alert>}
             {chosen.status !== "pending" && (
               <View style={{ alignSelf: "flex-start" }}>

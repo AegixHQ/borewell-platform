@@ -45,6 +45,10 @@ export const fonts = {
 export const radii = { sm: 10, md: 14, lg: 20, xl: 24, pill: 999 };
 export const space = [0, 4, 8, 12, 16, 20, 24, 32, 40, 48];
 
+// Widths the layout stops growing at, so a tablet or a desktop browser gets
+// a readable column instead of 1,300 px-wide cards and inputs.
+export const layout = { content: 720, sheet: 560, tabBar: 520, minTouch: 44 };
+
 // --- job lifecycle -------------------------------------------------------
 
 // Payment-free progression for the app. The backend retains the legacy
@@ -158,6 +162,15 @@ export const BOOKING_STATUS_LABELS = {
   cancelled: "Cancelled",
   completed: "Completed",
 };
+
+/** Badge tone for a quotation's depth-range confidence label. */
+export function confidenceTone(confidence) {
+  return { high: "green", medium: "saffron", low: "red" }[confidence] || "neutral";
+}
+
+export function capitalise(text) {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
 
 export function bookingTone(status) {
   return { pending: "saffron", accepted: "green", rejected: "red", cancelled: "neutral", completed: "neutral" }[status] || "neutral";

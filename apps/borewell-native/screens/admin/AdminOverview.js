@@ -12,12 +12,13 @@ import {
 import {
   PHASES, STAGE_LABELS, colors, formatRelative, jobTypeLabel, phaseOf, shortId, stageTone,
 } from "../../theme";
-import { useLoad } from "../../lib/hooks";
+import { useLoad, useRefresh } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import {
-  Alert, Amount, Badge, Body, Button, Card, EmptyState, Eyebrow, Icon, JobTypeIcon, Loading, Row, Screen, Tile, Title,
+  Amount, Badge, Body, Button, Card, EmptyState, Icon, JobTypeIcon, LoadError, Row, Screen, SectionTitle,
+  SkeletonBlock, SkeletonList, StatTile, Tile, Title,
 } from "../../components/ui";
 
 const RECENT_JOBS = 6;
@@ -43,28 +44,42 @@ export default function AdminOverview() {
   }, [users.data]);
 
   const loading = (jobs.loading && !jobs.data);
-  const failed = jobs.error || users.error;
+  const refresh = useRefresh(jobs, users);
+  const peak = Math.max(1, ...PHASES.map((p) => byPhase[p.key] ?? 0));
 
   return (
-    <Screen>
-      <PageHeader title="Overview" subtitle={`${list.length} jobs · ${(users.data || []).length} accounts`} />
+    <Screen {...refresh}>
+      <PageHeader
+        title="Overview"
+        subtitle={jobs.data && users.data ? `${list.length} jobs · ${users.data.length} accounts` : "Platform activity at a glance"}
+      />
 
-      {!!failed && <Alert>{failed.message}</Alert>}
+      <LoadError load={jobs} />
+      <LoadError load={users} />
 
       <Row gap={10}>
-        <Stat label="Jobs in progress" value={list.filter((job) => job.status !== "service_history").length} sub="active jobs" icon="activity" />
-        <Stat label="Drilling now" value={byPhase.drilling ?? 0} sub="rigs on site" icon="truck" />
+        <StatTile label="Jobs in progress" value={loading ? "–" : list.filter((job) => job.status !== "service_history").length} sub="active jobs" icon="board" />
+        <StatTile label="Drilling now" value={loading ? "–" : byPhase.drilling ?? 0} sub="rigs on site" icon="truck" />
       </Row>
 
       <Card>
         <Title size={19}>Jobs by stage</Title>
-        {loading && <Loading />}
-        {PHASES.map((phase) => (
-          <Row key={phase.key}>
-            <Body weight="600" style={{ flex: 1 }}>{phase.label}</Body>
-            <Body weight="700" style={{ fontVariant: ["tabular-nums"] }}>{byPhase[phase.key] ?? 0}</Body>
-          </Row>
-        ))}
+        {PHASES.map((phase) => {
+          const count = byPhase[phase.key] ?? 0;
+          return (
+            <View key={phase.key} accessible accessibilityLabel={`${phase.label}: ${loading ? "loading" : count}`} style={{ gap: 6 }}>
+              <Row>
+                <Body weight="600" style={{ flex: 1 }}>{phase.label}</Body>
+                {loading
+                  ? <SkeletonBlock width={24} height={14} />
+                  : <Body weight="700" style={{ fontVariant: ["tabular-nums"] }}>{count}</Body>}
+              </Row>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.sunk, overflow: "hidden" }}>
+                <View style={{ width: `${loading ? 0 : (count / peak) * 100}%`, height: 6, borderRadius: 3, backgroundColor: count ? colors.chrome : "transparent" }} />
+              </View>
+            </View>
+          );
+        })}
       </Card>
 
       <Card>
@@ -73,22 +88,28 @@ export default function AdminOverview() {
           <Button title="Manage" variant="light" size="sm" onPress={() => navigate("admin.people")} />
         </Row>
         <Row gap={10}>
-          <Count label="Customers" value={people.customer} />
-          <Count label="Contractors" value={people.contractor} />
-          <Count label="Rig owners" value={people.resource_owner} />
+          <Count label="Customers" value={users.data ? people.customer : "–"} />
+          <Count label="Contractors" value={users.data ? people.contractor : "–"} />
+          <Count label="Rig owners" value={users.data ? people.resource_owner : "–"} />
         </Row>
       </Card>
 
-      <Title size={19}>Latest jobs</Title>
+      <SectionTitle count={jobs.data ? Math.min(list.length, RECENT_JOBS) : undefined}>Latest jobs</SectionTitle>
+      {loading && <SkeletonList count={3} label="Loading jobs" />}
       {jobs.data && list.length === 0 && (
-        <Card><EmptyState title="No jobs yet">Jobs appear here as soon as a customer or contractor opens one.</EmptyState></Card>
+        <Card><EmptyState title="No jobs yet" icon="board">Jobs appear here as soon as a customer or contractor opens one.</EmptyState></Card>
       )}
       {list.slice(0, RECENT_JOBS).map((job) => (
-        <Card key={job.job_id} onPress={() => navigate("admin.job", { jobId: job.job_id })}>
+        <Card
+          key={job.job_id}
+          onPress={() => navigate("admin.job", { jobId: job.job_id })}
+          accessibilityLabel={`${job.walk_in && job.customer_name ? job.customer_name : jobTypeLabel(job.job_type, true)}, ${shortId(job.job_id)}, ${STAGE_LABELS[job.status]}`}
+          accessibilityHint="Opens the job, read-only"
+        >
           <Row gap={12}>
             <Tile><JobTypeIcon jobType={job.job_type} /></Tile>
             <View style={{ flex: 1, gap: 2 }}>
-              <Body size={16} weight="700">{job.walk_in && job.customer_name ? job.customer_name : jobTypeLabel(job.job_type, true)}</Body>
+              <Body size={16} weight="700" numberOfLines={1}>{job.walk_in && job.customer_name ? job.customer_name : jobTypeLabel(job.job_type, true)}</Body>
               <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{shortId(job.job_id)} · {formatRelative(job.created_at)}</Body>
             </View>
             <Badge tone={stageTone(job.status)}>{STAGE_LABELS[job.status]}</Badge>
@@ -97,19 +118,6 @@ export default function AdminOverview() {
         </Card>
       ))}
     </Screen>
-  );
-}
-
-function Stat({ label, value, sub, icon }) {
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.surface, borderRadius: 20, padding: 14, gap: 8 }}>
-      <Row>
-        <Body size={11} muted numberOfLines={1} style={{ flex: 1 }}>{label}</Body>
-        <Icon name={icon} size={15} color={colors.muted} />
-      </Row>
-      <Amount size={22}>{value}</Amount>
-      <Body size={11} muted numberOfLines={1}>{sub}</Body>
-    </View>
   );
 }
 

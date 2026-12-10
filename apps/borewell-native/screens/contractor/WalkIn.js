@@ -7,11 +7,11 @@
  * Same site-picking flow as customer/NewRequest.js.
  */
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import {
   PLATFORM_SPINE_URL, RESOURCE_NETWORK_URL, createWalkInJob, listServiceAreas,
 } from "../../services/platform";
-import { JOB_TYPES, PILOT_CENTER, colors, formatCoords } from "../../theme";
+import { JOB_TYPES, PILOT_CENTER, formatCoords } from "../../theme";
 import { useAction, useAreaName, useLoad } from "../../lib/hooks";
 import { chain, useFieldRefs } from "../../lib/form";
 import { useNav } from "../../lib/nav";
@@ -19,7 +19,7 @@ import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
 import {
-  Alert, Body, Button, Card, Field, Icon, Input, JobTypeIcon, Loading, Row, Screen, Tile, Title,
+  Alert, Body, Button, Card, Field, Icon, Input, JobTypeIcon, LoadError, Loading, OptionRow, Row, Screen, Tile, Title,
 } from "../../components/ui";
 
 /** Ten digits, with or without +91 / spaces / dashes - what the server accepts. */
@@ -28,9 +28,16 @@ export function normalisePhone(text) {
 }
 
 export function walkInFormError({ name, phone }) {
-  if (!String(name || "").trim()) return "Enter the customer's name.";
-  if (!/^\d{10}$/.test(normalisePhone(phone))) return "Enter a 10-digit mobile number.";
-  return null;
+  const errors = walkInFieldErrors({ name, phone });
+  return errors.name || errors.phone || null;
+}
+
+/** The same checks per field, so each message sits under its own input. */
+export function walkInFieldErrors({ name, phone }) {
+  return {
+    name: String(name || "").trim() ? null : "Enter the customer's name.",
+    phone: /^\d{10}$/.test(normalisePhone(phone)) ? null : "Enter a 10-digit mobile number.",
+  };
 }
 
 export default function WalkIn() {
@@ -41,7 +48,9 @@ export default function WalkIn() {
   const [phone, setPhone] = useState("");
   const [pinned, setPinned] = useState(null);
   const [jobType, setJobType] = useState("agricultural");
-  const [touched, setTouched] = useState(false);
+  // A field shows its error once it has been left (or on submit), not while
+  // the contractor is still typing into it.
+  const [touched, setTouched] = useState({ name: false, phone: false });
   const refs = useFieldRefs(2); // name, phone
 
   const areas = useLoad(() => listServiceAreas(RESOURCE_NETWORK_URL, session.token), [session.token]);
@@ -51,9 +60,10 @@ export default function WalkIn() {
   const area = useAreaName(point.lat, point.lng);
 
   const formError = walkInFormError({ name, phone });
+  const fieldErrors = walkInFieldErrors({ name, phone });
 
   async function submit() {
-    setTouched(true);
+    setTouched({ name: true, phone: true });
     if (formError) return;
     await run(async () => {
       const job = await createWalkInJob(PLATFORM_SPINE_URL, session.token, {
@@ -76,10 +86,11 @@ export default function WalkIn() {
 
       <Card>
         <Title size={19}>Customer</Title>
-        <Field label="Name" error={touched && !String(name).trim() ? "Enter the customer's name." : undefined}>
+        <Field label="Name" error={touched.name ? fieldErrors.name : undefined}>
           <Input
             value={name}
             onChangeText={setName}
+            onBlur={() => setTouched((t) => ({ ...t, name: true }))}
             placeholder="e.g. Ramesh Kumar"
             autoCapitalize="words"
             maxLength={100}
@@ -90,11 +101,12 @@ export default function WalkIn() {
         <Field
           label="Mobile number"
           hint="10 digits. Kept with the job so you can reach them."
-          error={touched && formError && String(name).trim() ? formError : undefined}
+          error={touched.phone ? fieldErrors.phone : undefined}
         >
           <Input
             value={phone}
             onChangeText={setPhone}
+            onBlur={() => setTouched((t) => ({ ...t, phone: !!phone || t.phone }))}
             placeholder="e.g. 98765 43210"
             keyboardType="phone-pad"
             maxLength={16}
@@ -103,6 +115,8 @@ export default function WalkIn() {
           />
         </Field>
       </Card>
+
+      <LoadError load={areas} />
 
       <Card style={{ padding: 0, overflow: "hidden" }}>
         {areas.loading ? (
@@ -126,37 +140,22 @@ export default function WalkIn() {
 
       <Card>
         <Title size={19}>What is the borewell for?</Title>
-        {JOB_TYPES.map((type) => {
-          const on = jobType === type.value;
-          return (
-            <Pressable
+        <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
+          {JOB_TYPES.map((type) => (
+            <OptionRow
               key={type.value}
+              title={type.long}
+              hint={type.hint}
+              selected={jobType === type.value}
               onPress={() => setJobType(type.value)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                padding: 12,
-                borderRadius: 18,
-                backgroundColor: on ? colors.ground : "transparent",
-                borderWidth: 2,
-                borderColor: on ? colors.ink : "transparent",
-              }}
-            >
-              <Tile tone={on ? "saffron" : "ground"}>
-                <JobTypeIcon jobType={type.value} />
-              </Tile>
-              <View style={{ flex: 1, gap: 1 }}>
-                <Body size={16} weight="700">{type.long}</Body>
-                <Body size={13} muted>{type.hint}</Body>
-              </View>
-              {on && <Icon name="check" size={20} />}
-            </Pressable>
-          );
-        })}
+              icon={<JobTypeIcon jobType={type.value} />}
+            />
+          ))}
+        </View>
       </Card>
 
       {!!error && <Alert>{error}</Alert>}
+      {touched.name && touched.phone && !!formError && <Alert>Fix the highlighted customer details above.</Alert>}
 
       <Button title={busy ? "Opening…" : "Open the job"} size="lg" trailing busy={busy} onPress={submit} />
     </Screen>

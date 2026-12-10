@@ -13,18 +13,22 @@ import {
   createBookingRequest, getJob, listBookings, listMyJobs, matchResources,
 } from "../../services/platform";
 import {
-  BOOKING_STATUS_LABELS, RESOURCE_TYPES, bookingTone, colors, formatInr,
-  jobTypeLabel, shortId,
+  BOOKING_STATUS_LABELS, RESOURCE_STATUS_LABELS, RESOURCE_TYPES, STAGE_LABELS, bookingTone, colors, formatInr,
+  jobTypeLabel, shortId, stageTone,
 } from "../../theme";
-import { useAction, useAreaName, useLoad, useToast } from "../../lib/hooks";
+import { useAction, useAreaName, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
 import {
-  Alert, Badge, Body, Button, Card, EmptyState, Field, Icon, Input, JobTypeIcon,
-  Loading, Pills, Row, Screen, Sheet, Tile, Toast,
+  Alert, Badge, Body, Button, Card, EmptyState, Field, Icon, Input, JobTypeIcon, KeyValue,
+  LoadError, Pills, Row, Screen, Sheet, SkeletonList, Tile, Toast,
 } from "../../components/ui";
+
+function typeLabel(value) {
+  return RESOURCE_TYPES.find((t) => t.value === value)?.label || value;
+}
 
 function distanceLabel(km) {
   if (km === null || km === undefined) return "distance unknown";
@@ -39,21 +43,33 @@ function JobPicker() {
   const { session } = useSession();
   const { navigate } = useNav();
   const jobs = useLoad(() => listMyJobs(PLATFORM_SPINE_URL, session.token), [session.token]);
+  const refresh = useRefresh(jobs);
+  // A finished job doesn't need a rig; keep those out of the way.
+  const open = (jobs.data || []).filter((j) => j.status !== "service_history" && j.status !== "payment");
 
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader title="Find rigs" subtitle="Pick the job you're sourcing a rig for - the search runs around its site." />
-      {!!jobs.error && <Alert>{jobs.error.message}</Alert>}
-      {jobs.loading && !jobs.data && <Card><Loading label="Loading jobs…" /></Card>}
-      {jobs.data && jobs.data.length === 0 && (
+      <LoadError load={jobs} />
+      {jobs.loading && !jobs.data && <SkeletonList count={3} label="Loading jobs" />}
+      {jobs.data && open.length === 0 && (
         <Card>
-          <EmptyState title="No jobs yet">
-            A customer request has to exist before you can search for a rig near it.
+          <EmptyState
+            title="No open jobs"
+            icon="search"
+            action={<Button title="New walk-in job" variant="light" size="sm" onPress={() => navigate("contractor.walkin")} />}
+          >
+            A job has to exist before you can search for a rig near it.
           </EmptyState>
         </Card>
       )}
-      {(jobs.data || []).map((job) => (
-        <Card key={job.job_id} onPress={() => navigate("contractor.rigs", { jobId: job.job_id })}>
+      {open.map((job) => (
+        <Card
+          key={job.job_id}
+          onPress={() => navigate("contractor.rigs", { jobId: job.job_id })}
+          accessibilityLabel={`${shortId(job.job_id)}, ${jobTypeLabel(job.job_type, true)}, ${STAGE_LABELS[job.status]}`}
+          accessibilityHint="Searches for rigs near this site"
+        >
           <JobPickRow job={job} />
         </Card>
       ))}
@@ -66,9 +82,14 @@ function JobPickRow({ job }) {
   return (
     <Row gap={12}>
       <Tile><JobTypeIcon jobType={job.job_type} /></Tile>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Body weight="700">{area ? area.name : "Site"} · {jobTypeLabel(job.job_type, true)}</Body>
-        <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{shortId(job.job_id)}</Body>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Body weight="700" numberOfLines={1}>
+          {job.walk_in && job.customer_name ? job.customer_name : area ? area.name : "Site"} · {jobTypeLabel(job.job_type, true)}
+        </Body>
+        <Row gap={8}>
+          <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{shortId(job.job_id)}</Body>
+          <Badge tone={stageTone(job.status)}>{STAGE_LABELS[job.status]}</Badge>
+        </Row>
       </View>
       <Icon name="chevronRight" size={18} color={colors.muted} />
     </Row>
@@ -97,6 +118,7 @@ function RigSearch({ jobId }) {
     });
   }, [job.data?.job_id, type]);
 
+  const refreshAll = useRefresh(job, bookings, results);
   const jobBookings = (bookings.data || []).filter((b) => b.job_id === jobId);
   function bookingFor(resourceId) {
     return jobBookings.find((b) => b.resource_id === resourceId);
@@ -125,13 +147,13 @@ function RigSearch({ jobId }) {
     );
   }
 
-  if (job.loading && !job.data) return <Screen><Card><Loading label="Loading site…" /></Card></Screen>;
-  if (job.error) return <Screen><Alert>{job.error.message}</Alert></Screen>;
+  if (job.loading && !job.data) return <Screen><SkeletonList count={3} label="Loading site" /></Screen>;
+  if (job.error && !job.data) return <Screen><LoadError load={job} /></Screen>;
 
   const existing = selected ? bookingFor(selected.resource_id) : null;
 
   return (
-    <Screen>
+    <Screen {...refreshAll}>
       <PageHeader
         eyebrow={`${shortId(jobId)} · ${jobTypeLabel(job.data.job_type, true)}`}
         title={area ? `Rigs near ${area.name}` : "Rigs near this site"}
@@ -153,17 +175,22 @@ function RigSearch({ jobId }) {
       </Card>
 
       <Pills
+        accessibilityLabel="Filter by type"
         value={type}
         onChange={(value) => { setType(value); setSelected(null); }}
         options={[{ value: "all", label: "All" }, ...RESOURCE_TYPES.map((r) => ({ value: r.value, label: r.label }))]}
       />
 
-      {results.loading && <Card><Loading label="Searching the marketplace…" /></Card>}
-      {!!results.error && <Alert>{results.error.message}</Alert>}
+      {results.loading && !results.data && <SkeletonList count={3} label="Searching the marketplace" />}
+      <LoadError load={results} />
 
       {results.data && results.data.length === 0 && (
         <Card>
-          <EmptyState title="No rigs match this search">
+          <EmptyState
+            title="No rigs match this search"
+            icon="search"
+            action={type !== "all" ? <Button title="Show every type" variant="light" size="sm" onPress={() => setType("all")} /> : undefined}
+          >
             Only available listings with a location set are searchable. Try removing the type filter, or check back later.
           </EmptyState>
         </Card>
@@ -172,19 +199,24 @@ function RigSearch({ jobId }) {
       {(results.data || []).map((res, i) => {
         const booking = bookingFor(res.resource_id);
         return (
-          <Card key={res.resource_id} onPress={() => setSelected(res)}>
+          <Card
+            key={res.resource_id}
+            onPress={() => { action.setError(null); setSelected(res); }}
+            accessibilityLabel={`${res.name}, ${distanceLabel(res.distance_km)}, ${res.hourly_rate ? `${formatInr(res.hourly_rate)} per hour` : "rate on request"}${booking ? `, ${BOOKING_STATUS_LABELS[booking.status]}` : ""}`}
+            accessibilityHint="Opens the booking request"
+          >
             <Row gap={12}>
               <Tile tone="dark">
                 <Body dark weight="700">{i + 1}</Body>
               </Tile>
               <View style={{ flex: 1, gap: 2 }}>
-                <Body size={16} weight="700">{res.name}</Body>
-                <Body size={13} muted>
-                  {res.vehicle_type || RESOURCE_TYPES.find((t) => t.value === res.resource_type)?.label} · {distanceLabel(res.distance_km)}
+                <Body size={16} weight="700" numberOfLines={1}>{res.name}</Body>
+                <Body size={13} muted numberOfLines={1}>
+                  {res.vehicle_type || typeLabel(res.resource_type)} · {distanceLabel(res.distance_km)}
                 </Body>
               </View>
               <View style={{ alignItems: "flex-end", gap: 4 }}>
-                <Body weight="700">{res.hourly_rate ? `${formatInr(res.hourly_rate)}/hr` : "On ask"}</Body>
+                <Body weight="700" style={{ fontVariant: ["tabular-nums"] }}>{res.hourly_rate ? `${formatInr(res.hourly_rate)}/hr` : "On ask"}</Body>
                 {booking && <Badge tone={bookingTone(booking.status)}>{BOOKING_STATUS_LABELS[booking.status]}</Badge>}
               </View>
             </Row>
@@ -215,17 +247,11 @@ function RigSearch({ jobId }) {
         {selected && (
           <>
             <Body muted>
-              {selected.vehicle_type || selected.resource_type} · {distanceLabel(selected.distance_km)}
+              {selected.vehicle_type || typeLabel(selected.resource_type)} · {distanceLabel(selected.distance_km)}
             </Body>
-            <Row gap={24}>
-              <View style={{ gap: 2 }}>
-                <Body size={13} muted>Rate</Body>
-                <Body size={18} weight="700">{selected.hourly_rate ? `${formatInr(selected.hourly_rate)}/hr` : "On ask"}</Body>
-              </View>
-              <View style={{ gap: 2 }}>
-                <Body size={13} muted>Status</Body>
-                <Body size={18} weight="700">{selected.status}</Body>
-              </View>
+            <Row gap={24} style={{ flexWrap: "wrap" }}>
+              <KeyValue k="Rate" v={selected.hourly_rate ? `${formatInr(selected.hourly_rate)}/hr` : "On ask"} />
+              <KeyValue k="Status" v={RESOURCE_STATUS_LABELS[selected.status] || selected.status} />
             </Row>
             {existing ? (
               <Alert tone="info">
@@ -233,7 +259,7 @@ function RigSearch({ jobId }) {
               </Alert>
             ) : (
               <>
-                <Field label="Note for the owner">
+                <Field label="Note for the owner" optional hint="When you need it and for how long helps the owner say yes.">
                   <Input
                     value={note}
                     onChangeText={setNote}

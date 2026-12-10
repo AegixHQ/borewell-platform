@@ -9,18 +9,18 @@
  * plus one handler here.
  */
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import {
   PLATFORM_SPINE_URL, RESOURCE_NETWORK_URL, createJob, listServiceAreas,
 } from "../../services/platform";
-import { JOB_TYPES, PILOT_CENTER, colors, formatCoords } from "../../theme";
+import { JOB_TYPES, PILOT_CENTER, formatCoords } from "../../theme";
 import { useAction, useAreaName, useLoad } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
 import {
-  Alert, Body, Button, Card, Icon, JobTypeIcon, Loading, Row, Screen, Tile, Title,
+  Alert, Body, Button, Card, Icon, JobTypeIcon, LoadError, Loading, OptionRow, Row, Screen, Tile, Title,
 } from "../../components/ui";
 
 export default function NewRequest() {
@@ -60,6 +60,8 @@ export default function NewRequest() {
         subtitle="Drag the map to put the pin on your site. The closer it is, the better the depth estimate."
       />
 
+      <LoadError load={areas} />
+
       <Card style={{ padding: 0, overflow: "hidden" }}>
         {/* Mounted only once the areas are in, because the map keeps its own
             centre after mount - it must start in the right place. */}
@@ -92,39 +94,26 @@ export default function NewRequest() {
 
       <Card>
         <Title size={19}>What is the borewell for?</Title>
-        {JOB_TYPES.map((type) => {
-          const on = jobType === type.value;
-          return (
-            <Pressable
+        <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
+          {JOB_TYPES.map((type) => (
+            <OptionRow
               key={type.value}
+              title={type.long}
+              hint={type.hint}
+              selected={jobType === type.value}
               onPress={() => setJobType(type.value)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                padding: 12,
-                borderRadius: 18,
-                backgroundColor: on ? colors.ground : "transparent",
-                borderWidth: 2,
-                borderColor: on ? colors.ink : "transparent",
-              }}
-            >
-              <Tile tone={on ? "saffron" : "ground"}>
-                <JobTypeIcon jobType={type.value} />
-              </Tile>
-              <View style={{ flex: 1, gap: 1 }}>
-                <Body size={16} weight="700">{type.long}</Body>
-                <Body size={13} muted>{type.hint}</Body>
-              </View>
-              {on && <Icon name="check" size={20} />}
-            </Pressable>
-          );
-        })}
+              icon={<JobTypeIcon jobType={type.value} />}
+            />
+          ))}
+        </View>
       </Card>
 
       {!!error && <Alert>{error}</Alert>}
 
       <Button title={busy ? "Sending…" : "Get my estimate"} size="lg" trailing busy={busy} onPress={submit} />
+      <Body size={13} muted style={{ textAlign: "center" }}>
+        Your request goes to the contractor, who sends you a quotation with the expected depth range.
+      </Body>
     </Screen>
   );
 }
