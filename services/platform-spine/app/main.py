@@ -524,7 +524,7 @@ def admin_update_user(
     db: Session = Depends(get_db),
     claims: dict = Depends(require_role("admin")),
 ):
-    """Update an account contact phone. Email, role and approval state are deliberately immutable here."""
+    """Update a phone; account identity and approval state remain immutable."""
     user = db.query(models.User).filter(models.User.id == str(user_id)).first()
     if user is None:
         raise HTTPException(
