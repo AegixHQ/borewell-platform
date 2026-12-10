@@ -80,7 +80,7 @@ If something fails: `tools/go-live/stack.sh logs --tail 100 gateway` (certificat
 ## 5. Accounts
 
 - Admin: created by step 2 on the first start. Then **delete `BOOTSTRAP_ADMIN_PASSWORD` from `.env.prod`** and `make prod-deploy` again.
-- Contractor (public sign-up is closed on purpose): `make prod-contractor EMAIL=owner@yourdomain.in` (asks for a password).
+- Contractor password sign-up remains closed. Google-verified applicants may submit a pending application in the app; they receive no access until an administrator approves them. Admins must not approve a second active contractor until tenant scoping is implemented. To create the pilot contractor directly: `make prod-contractor EMAIL=owner@yourdomain.in` (asks for a password).
 - Customers and rig owners register in the app.
 
 ## 6. Google sign-in (optional)
