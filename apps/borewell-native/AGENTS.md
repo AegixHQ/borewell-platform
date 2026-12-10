@@ -29,11 +29,11 @@ services/demo.js         in-memory backend (originally ported from web-app's moc
 lib/session.js           session + expo-secure-store persistence
 lib/hooks.js             useLoad / useAction / useToast / useAreaName
 lib/nav.js               the stack navigator (90 lines, no dependency)
-lib/razorpay.js          Razorpay Checkout options + the HTML the native WebView loads (currently unused by screens)
+lib/razorpay.js          legacy Razorpay Checkout helper (unused; do not wire into this app)
 lib/google.js            Google sign-in (native module; lib/google.web.js is a no-op)
-components/ui.js         buttons, cards, badges, pills, sheets, icons
+components/ui.js         buttons, cards, badges, pills, icons, sheets
 components/SiteMap.js    OSM tile map (sends the User-Agent/Referer OSM requires; falls back to CARTO), no native module
-components/RazorpaySheet.js  Razorpay Checkout in a WebView (currently not mounted by any screen)
+components/RazorpaySheet.js  legacy Razorpay WebView sheet (unused; do not mount in this app)
 components/DepthGauge.js the depth ruler, in Views rather than SVG
 components/StageViews.js the 13-stage rail and the 5 customer steps
 components/AppShell.js   top bar, page header, tab bar
@@ -49,8 +49,8 @@ screens/**               one file per screen, grouped by role
   table in ADR-0005's addendum says what was skipped and why). Adding
   `react-navigation`, `react-native-svg`, `react-native-maps` or
   `react-native-webview` is a legitimate future change - but it is a native
-  module, so `npx expo install <pkg>` (not `npm install`), and it takes the
-  app out of Expo Go.
+  module, so `npx expo install <pkg>` (not `npm install`), and it takes
+  the app out of Expo Go.
 - **Colours, type, stage labels and INR formatting come from `theme.js`.**
   Don't hand-write a hex value or re-label a job stage in a screen. If
   a shared `tokens.js` is ever added to `apps/shared-ui`, keep the two in sync by hand -
@@ -67,17 +67,26 @@ screens/**               one file per screen, grouped by role
 - **404 is a normal answer** from `GET /v1/quotations/job/{id}/latest`,
   `.../completion/result` and `/v1/service-areas/lookup`. Catch it and show
   the empty state; don't surface it as an error.
-- **Money is a decimal string.** Pass `total_estimate` and `amount` back to
-  the API exactly as received - `formatInr()` is for display only.
-- **Payment is not currently a screen flow.** Do not describe quotation
-  approval as payment, or treat demo payment endpoints as a working checkout.
-  If payment is brought back, wire the customer screen through create-order,
-  `RazorpaySheet`, server-side signature verification, and explicit
-  pending/success/failure/dismissal states before documenting it as supported.
+- **Money is a decimal string.** For supported non-payment API operations,
+  pass monetary values such as `total_estimate` back exactly as received;
+  `formatInr()` is for display only.
+- **Payments are intentionally outside this app's product scope.** Customers
+  and contractors settle both cash and online payments externally, outside
+  the app. Do not add payment UI, checkout actions, cash-received controls,
+  payment records, payment-status management, or payment-related test steps.
+  Do not invoke payment endpoints from native screens or describe payments
+  as an unfinished app feature that should be wired later.
+- Backend payment endpoints or logic may remain for compatibility with other
+  services. Their presence does not make payment a native-app capability.
+  The demo backend's payment simulation routes are legacy/unwired from the
+  native app and must remain unused by its screens.
+- `lib/razorpay.js` and `components/RazorpaySheet.js` are dormant legacy
+  scaffolding. Do not import, mount, activate, or extend them as part of
+  native-app work. Their existence is not a roadmap commitment.
 
 ## What has actually been run
 
-Reported honestly, per the root AGENTS.md:
+Report honestly, per the root AGENTS.md:
 
 - `npm run lint` - clean.
 - `npm run bundle-check` - successful iOS Metro bundle. The app-local
@@ -85,24 +94,22 @@ Reported honestly, per the root AGENTS.md:
   `ci-borewell-native.yml` workflow does not bundle Android.
 - `npm run web` + a headless browser at 390x844: signed in as the seeded
   demo accounts and walked the current screens. The customer quote flow
-  tested here is quotation review/approval, **not payment**. A rig owner
+  tested here is quotation review/approval, not payment. A rig owner
   accepts a booking request (the listing flips to Reserved and drops out
   of the searchable count). No console or page errors were reported.
-- **Payment behavior in the demo backend is not an app checkout.** The
-  in-memory `services/demo.js` retains routes that can simulate payment
-  records and cash/online status transitions. No current native screen
-  imports or renders `RazorpaySheet`, and no screen currently starts the
-  create-order / checkout / verify sequence. `CustomerJob.js` presents
-  quotation approval, job progress and completion details; it does not
-  present a payment action. The Razorpay sheet and `lib/razorpay.js`
-  remain unused implementation scaffolding and have not been exercised
-  with real credentials or on a device. Do not report native online
-  checkout or customer cash payment as supported.
+- Payment functionality is intentionally not part of the native app and
+  is not a supported user flow. The in-memory `services/demo.js` retains
+  legacy payment simulation routes, but native screens must not call them.
+  `CustomerJob.js` presents quotation approval, job progress and completion
+  details; it must not present a payment action. Razorpay helpers remain
+  unused legacy scaffolding and have not been exercised with real
+  credentials or on a device. Do not report native online checkout,
+  customer cash payment, or in-app payment tracking as supported.
 - Walk-in customers, headless against `services/demo.js`: the contractor
   creates a walk-in job, prepares the quotation and records the customer's
-  agreement. The current native screens do **not** expose a follow-on
-  "Record cash received" action; the demo payment route is not wired to
-  that screen. Not run against the real services from the app.
+  agreement. This flow ends without recording or tracking payment; cash
+  and online settlement happen externally. Payment simulation routes are
+  not part of the walk-in flow. Not run against the real services from the app.
 - UI/UX pass (shared states in `components/ui.js`: pressed/hover/keyboard
   focus, accessibility roles and labels, skeletons, `LoadError` with retry,
   per-field validation, confirmations before decline/reject/release/sign-out,
@@ -117,14 +124,14 @@ Reported honestly, per the root AGENTS.md:
   headless web preview exercises the shared JavaScript but is not a
   substitute for a native-device test.
 
-## Native modules added for payments and Google sign-in
+## Native modules
 
-`react-native-webview` (used by the currently unmounted Razorpay sheet,
-which hosts Razorpay's own checkout.js page; there is no Razorpay native SDK
-to build) and `@react-native-google-signin/google-signin` (the library
-Expo's Google-authentication guide recommends; a browser-redirect flow has
-Android custom-scheme pitfalls). Both are native, so **the app no longer
-runs in Expo Go** - use a development build or the APK.
+`react-native-webview` is retained for the dormant legacy Razorpay sheet;
+it is not an active app capability and must not be wired into payment UI.
+`@react-native-google-signin/google-signin` supports Google sign-in (the
+library Expo's Google-authentication guide recommends; a browser-redirect
+flow has Android custom-scheme pitfalls). Both are native, so **the app no
+longer runs in Expo Go** - use a development build or the APK.
 `npx expo install` could not reach Expo's API when they were added, so
 `react-native-webview` was installed with `npm install` at the version in
 `expo/bundledNativeModules.json`, and google-signin at 17.0.0 from npm.
