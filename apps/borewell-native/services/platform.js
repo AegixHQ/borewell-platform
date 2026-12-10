@@ -166,6 +166,14 @@ export async function listUsers(platformSpineUrl, token, { role, limit } = {}) {
   return request(platformSpineUrl, `/v1/admin/users${query ? `?${query}` : ""}`, { token });
 }
 
+export async function updateUser(platformSpineUrl, token, userId, updates) {
+  return request(platformSpineUrl, `/v1/admin/users/${userId}`, {
+    method: "PATCH",
+    token,
+    body: updates,
+  });
+}
+
 export async function createContractor(platformSpineUrl, token, { email, password, phone }) {
   return request(platformSpineUrl, "/v1/admin/contractors", {
     method: "POST",
