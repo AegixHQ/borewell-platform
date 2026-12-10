@@ -29,13 +29,13 @@ services/demo.js         in-memory backend (originally ported from web-app's moc
 lib/session.js           session + expo-secure-store persistence
 lib/hooks.js             useLoad / useAction / useToast / useAreaName
 lib/nav.js               the stack navigator (90 lines, no dependency)
-lib/razorpay.js          Razorpay Checkout options + the HTML the native WebView loads
+lib/razorpay.js          Razorpay Checkout options + the HTML the native WebView loads (currently unused by screens)
 lib/google.js            Google sign-in (native module; lib/google.web.js is a no-op)
 components/ui.js         buttons, cards, badges, pills, sheets, icons
 components/SiteMap.js    OSM tile map (sends the User-Agent/Referer OSM requires; falls back to CARTO), no native module
-components/RazorpaySheet.js  Razorpay Checkout in a WebView (.web.js loads checkout.js directly; currently not mounted by any screen)
+components/RazorpaySheet.js  Razorpay Checkout in a WebView (currently not mounted by any screen)
 components/DepthGauge.js the depth ruler, in Views rather than SVG
-components/StageViews.js the 14-stage rail and the 5 customer steps
+components/StageViews.js the 13-stage rail and the 5 customer steps
 components/AppShell.js   top bar, page header, tab bar
 screens/contractor/WalkIn.js  "New walk-in job" for a customer with no account (see docs/BACKEND_INTEGRATION.md)
 screens/index.js         route table + the tabs each role gets
@@ -69,61 +69,66 @@ screens/**               one file per screen, grouped by role
   the empty state; don't surface it as an error.
 - **Money is a decimal string.** Pass `total_estimate` and `amount` back to
   the API exactly as received - `formatInr()` is for display only.
+- **Payment is not currently a screen flow.** Do not describe quotation
+  approval as payment, or treat demo payment endpoints as a working checkout.
+  If payment is brought back, wire the customer screen through create-order,
+  `RazorpaySheet`, server-side signature verification, and explicit
+  pending/success/failure/dismissal states before documenting it as supported.
 
 ## What has actually been run
 
 Reported honestly, per the root AGENTS.md:
 
 - `npm run lint` - clean.
-- `npm run bundle-check` - Metro bundles for iOS (569 modules) and Android (567).
-- `npm run web` + a headless browser at 390x844: signed in as all three
-  seeded demo accounts, walked every screen, and completed two real
-  flows end to end against `services/demo.js` - customer approves a
-  quotation and pays (payment reaches `completed` through the same code
-  path the webhook drives), and a rig owner accepts a booking request
-  (the listing flips to Reserved and drops out of the searchable count).
-  No console or page errors.
-- Payment behavior in demo mode, headless: the demo backend can simulate
-  cash and online payment state transitions, including contractor cash
-  receipt confirmation. **No current screen imports or renders
-  `RazorpaySheet`**, so the UI does not currently launch Razorpay Checkout;
-  the demo online-payment path is not evidence of a working Razorpay sheet.
-  The sheet implementation exists but has not been exercised with real
-  credentials or on a device. Google sign-in also has not been run. The map
-  falls back to CARTO tiles when OpenStreetMap is blocked (seen in the
-  headless browser); the OSM-with-headers path itself has not been seen on an
-  Android device.
-- Walk-in customers, headless against `services/demo.js`: contractor opens a
-  walk-in job (form validation shown), generates the quote, taps *Customer
-  agreed*, then *Record cash received* (job shows Paid, "Walk-in" badge on the
-  Board); the customer account does not see the job. Not run against the real
-  services from the app (the backend behaviour is covered by each service's tests).
+- `npm run bundle-check` - successful iOS Metro bundle. The app-local
+  `package.json` script explicitly passes `--platform ios`; the
+  `ci-borewell-native.yml` workflow does not bundle Android.
+- `npm run web` + a headless browser at 390x844: signed in as the seeded
+  demo accounts and walked the current screens. The customer quote flow
+  tested here is quotation review/approval, **not payment**. A rig owner
+  accepts a booking request (the listing flips to Reserved and drops out
+  of the searchable count). No console or page errors were reported.
+- **Payment behavior in the demo backend is not an app checkout.** The
+  in-memory `services/demo.js` retains routes that can simulate payment
+  records and cash/online status transitions. No current native screen
+  imports or renders `RazorpaySheet`, and no screen currently starts the
+  create-order / checkout / verify sequence. `CustomerJob.js` presents
+  quotation approval, job progress and completion details; it does not
+  present a payment action. The Razorpay sheet and `lib/razorpay.js`
+  remain unused implementation scaffolding and have not been exercised
+  with real credentials or on a device. Do not report native online
+  checkout or customer cash payment as supported.
+- Walk-in customers, headless against `services/demo.js`: the contractor
+  creates a walk-in job, prepares the quotation and records the customer's
+  agreement. The current native screens do **not** expose a follow-on
+  "Record cash received" action; the demo payment route is not wired to
+  that screen. Not run against the real services from the app.
 - UI/UX pass (shared states in `components/ui.js`: pressed/hover/keyboard
   focus, accessibility roles and labels, skeletons, `LoadError` with retry,
   per-field validation, confirmations before decline/reject/release/sign-out,
   pull-to-refresh, content capped at `layout.content` on wide screens):
-  `npm run lint` clean, iOS and Android bundles build, and headless against
-  `services/demo.js` every tab of all four roles was walked at 390, 820 and
-  1366 px wide with no console or page errors, plus scripted checks of each
-  confirmation, form error and the keyboard-only focus ring. Pull-to-refresh
-  and the native focus style were not exercised (they need a device).
-- **Not** run on a physical device or a simulator, and not yet run against
-  the real four services from a phone. The web preview exercises the same
-  JavaScript, but layout on a real device, `expo-secure-store` and the
-  Android back button have not been seen working. Do that before calling
-  anything here field-tested.
+  the reported headless run walked every tab of all four roles at 390, 820
+  and 1366 px wide, with scripted checks of confirmations, form errors and
+  keyboard-only focus. Pull-to-refresh and native focus styling were not
+  exercised; they need a device.
+- The CI workflow for this app runs lint and an iOS Metro bundle check; it
+  does **not** run on a physical device or simulator, and does not validate
+  Android layout, `expo-secure-store`, or the Android back button. The
+  headless web preview exercises the shared JavaScript but is not a
+  substitute for a native-device test.
 
 ## Native modules added for payments and Google sign-in
 
-`react-native-webview` (hosts Razorpay's own checkout.js page, so there is no
-Razorpay native SDK to build) and `@react-native-google-signin/google-signin`
-(the library Expo's Google-authentication guide recommends; a browser-redirect
-flow has Android custom-scheme pitfalls). Both are native, so **the app no
-longer runs in Expo Go** - use a development build or the APK. `npx expo
-install` could not reach Expo's API when they were added, so
+`react-native-webview` (used by the currently unmounted Razorpay sheet,
+which hosts Razorpay's own checkout.js page; there is no Razorpay native SDK
+to build) and `@react-native-google-signin/google-signin` (the library
+Expo's Google-authentication guide recommends; a browser-redirect flow has
+Android custom-scheme pitfalls). Both are native, so **the app no longer
+runs in Expo Go** - use a development build or the APK.
+`npx expo install` could not reach Expo's API when they were added, so
 `react-native-webview` was installed with `npm install` at the version in
-`expo/bundledNativeModules.json`, and google-signin at 17.0.0 from npm. Run
-`npx expo install --check` when you can.
+`expo/bundledNativeModules.json`, and google-signin at 17.0.0 from npm.
+Run `npx expo install --check` when you can.
 
 ## Local development
 
