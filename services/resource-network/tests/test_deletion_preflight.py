@@ -1,9 +1,8 @@
 """Deletion preflight: accepted bookings block; pending ones are counted separately."""
 import uuid
 
-from tests.conftest import make_token
-
 from app.models import BookingRequest
+from tests.conftest import make_token
 
 _NAMESPACE = uuid.UUID("12345678-1234-5678-1234-567812345678")
 
