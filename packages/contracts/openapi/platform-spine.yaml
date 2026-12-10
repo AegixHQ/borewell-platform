@@ -281,6 +281,25 @@ paths:
         '403': { description: Contractor and admin accounts cannot self-delete }
         '409': { description: An active accepted booking or other in-progress obligation must be resolved first }
 
+  /v1/admin/users/{user_id}/revoke-sessions:
+    post:
+      summary: Revoke all access tokens issued for an account before this request (admin only)
+      description: |
+        Existing tokens for the target account are rejected by all four
+        backend services. Tokens issued after this operation remain valid;
+        this does not deactivate the account or prevent a new login.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Existing sessions revoked }
+        '401': { description: Missing or invalid token }
+        '403': { description: Administrator role required }
+        '404': { description: Account not found }
+        '503': { description: Shared revocation store unavailable; no success is reported }
+
   /v1/admin/users/{user_id}:
     delete:
       summary: Delete a contractor account (administrator only)
