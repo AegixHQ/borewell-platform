@@ -307,7 +307,11 @@ function ServiceAreas({ onToast }) {
         <View style={{ padding: 14, paddingBottom: 0 }}>
           <LocationControls
             selectedAddress={selectedAddress}
-            onSelect={(next, address) => { setPoint(next); setSelectedAddress(address); }}
+            onSelect={(next, address) => {
+              setPoint(next);
+              setSelectedAddress(address);
+              setMapKey((key) => key + 1);
+            }}
           />
         </View>
         <SiteMap
