@@ -118,6 +118,11 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: role
+          in: query
+          required: true
+          description: Role of the target account, used to select owner-side or contractor-side booking obligations.
+          schema: { type: string, enum: [customer, resource_owner, contractor] }
       responses:
         '200':
           description: Resource-network deletion preflight
