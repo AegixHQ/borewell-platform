@@ -37,6 +37,7 @@ from app.security import (
     hash_password,
     verify_password,
 )
+from app.token_revocation import TokenRevocationUnavailable, revoke_user_tokens
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -511,6 +512,33 @@ def admin_list_users(
     if limit is not None:
         query = query.offset(offset).limit(limit)
     return [_user_to_summary(u) for u in query.all()]
+
+
+@app.post("/v1/admin/users/{user_id}/revoke-sessions", status_code=204)
+def admin_revoke_user_sessions(
+    user_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    claims: dict = Depends(require_role("admin")),
+):
+    """Invalidate tokens issued before this point without deleting the account."""
+    user = db.query(models.User).filter(models.User.id == str(user_id)).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "USER_NOT_FOUND", "message": "No account with this ID exists."},
+        )
+    try:
+        revoke_user_tokens(user.id)
+    except TokenRevocationUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "AUTH_REVOCATION_UNAVAILABLE",
+                "message": "Sessions could not be revoked because the shared security store is unavailable.",
+            },
+            headers={"Retry-After": "5"},
+        )
+    logger.info("admin.user_sessions_revoked admin=%s user_id=%s", claims["sub"], user.id)
 
 
 @app.get("/v1/admin/contractor-applications", response_model=list[schemas.UserSummary])
