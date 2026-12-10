@@ -90,5 +90,9 @@ def test_tokens_missing_required_claims_are_rejected():
     ):
         with pytest.raises(jwt.PyJWTError):
             decode_access_token(jwt.encode(claims, JWT_SECRET, algorithm="HS256"))
-    good = jwt.encode(\n        {"sub": "u", "role": "customer", "iat": 1, "exp": soon},\n        JWT_SECRET,\n        algorithm="HS256",\n    )
+    good = jwt.encode(
+        {"sub": "u", "role": "customer", "iat": 1, "exp": soon},
+        JWT_SECRET,
+        algorithm="HS256",
+    )
     assert decode_access_token(good)["role"] == "customer"
