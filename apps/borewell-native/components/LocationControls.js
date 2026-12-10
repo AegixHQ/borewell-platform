@@ -18,11 +18,7 @@ export default function LocationControls({ onSelect, selectedAddress }) {
 
   useEffect(() => {
     const text = query.trim();
-    if (text.length < 3 || !API_KEY) {
-      setResults([]);
-      setSearching(false);
-      return undefined;
-    }
+    if (text.length < 3 || !API_KEY) return undefined;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -111,7 +107,12 @@ export default function LocationControls({ onSelect, selectedAddress }) {
         <Icon name="search" color={colors.muted} />
         <TextInput
           value={query}
-          onChangeText={(value) => { setQuery(value); setError(null); }}
+          onChangeText={(value) => {
+            setQuery(value);
+            setResults([]);
+            setError(null);
+            if (value.trim().length < 3) setSearching(false);
+          }}
           placeholder="Search an address, street or village"
           placeholderTextColor={colors.muted}
           accessibilityLabel="Search for an address"
