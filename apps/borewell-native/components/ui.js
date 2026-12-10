@@ -31,9 +31,15 @@ import {
 import { colors, layout, radii } from "../theme";
 
 // Keyboard focus ring. Only drawn when a control has keyboard focus (web,
-// hardware keyboards, TV remotes) - never on touch. Saffron is the one
-// accent that reads on both the light ground and the dark chrome cards.
-const FOCUS_RING = { outlineColor: colors.saffron, outlineWidth: 3, outlineStyle: "solid", outlineOffset: 2 };
+// hardware keyboards, TV remotes) - never on touch. The white inner outline
+// and dark outer halo keep it visible on both light and dark surfaces.
+const FOCUS_RING = {
+  outlineColor: "#FFFFFF",
+  outlineWidth: 2,
+  outlineStyle: "solid",
+  outlineOffset: 2,
+  boxShadow: "0px 0px 0px 4px #141619",
+};
 
 // On the web, react-native-web reports `focused` after a mouse click or a tap
 // too, which would leave a ring on whatever was last pressed. There the ring
@@ -42,7 +48,7 @@ const FOCUS_RING = { outlineColor: colors.saffron, outlineWidth: 3, outlineStyle
 if (Platform.OS === "web" && typeof document !== "undefined" && !document.getElementById("bw-focus-ring")) {
   const css = document.createElement("style");
   css.id = "bw-focus-ring";
-  css.textContent = `[role="button"]:focus-visible,[role="tab"]:focus-visible,[role="radio"]:focus-visible{outline:3px solid ${colors.saffron} !important;outline-offset:2px}`;
+  css.textContent = `[role="button"]:focus-visible,[role="tab"]:focus-visible,[role="radio"]:focus-visible{outline:2px solid #fff !important;outline-offset:2px;box-shadow:0 0 0 4px #141619 !important}`;
   document.head.appendChild(css);
 }
 
