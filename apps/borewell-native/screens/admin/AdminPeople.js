@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { PLATFORM_SPINE_URL, approveContractorApplication, createContractor, listContractorApplications, listUsers, rejectContractorApplication, updateUser } from "../../services/platform";
-import { formatRelative } from "../../theme";
+import { colors, formatRelative } from "../../theme";
 import { assertValid, chain, emailError, generatePassword, normaliseEmail, passwordError, phoneError, useFieldRefs } from "../../lib/form";
 import { useAction, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { useSession } from "../../lib/session";
@@ -170,7 +170,7 @@ export default function AdminPeople({ params }) {
                 <Badge tone={ROLE_TONES[user.role] || "neutral"}>{ROLE_LABELS[user.role] || user.role}</Badge>
                 {statusBadge && <Badge tone={statusBadge[1]}>{statusBadge[0]}</Badge>}
               </View>
-              <Icon name="chevronRight" size={16} color="#8A8F98" />
+              <Icon name="chevronRight" size={16} color={colors.muted} />
             </Row>
           </Card>
         );
