@@ -1,7 +1,11 @@
+import json
 import logging
 import os
 import time
 import uuid
+from math import isfinite
+from urllib.error import HTTPError, URLError
+from urllib.request import Request as UrlRequest, urlopen
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -23,6 +27,7 @@ from app.logging_config import configure_logging
 
 configure_logging()
 logger = logging.getLogger(__name__)
+PLATFORM_SPINE_URL = os.getenv("PLATFORM_SPINE_URL", "http://platform-spine:8000").rstrip("/")
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
@@ -185,6 +190,11 @@ def _booking_to_response(b: models.BookingRequest) -> schemas.BookingRequestResp
         owner_id=b.owner_id,
         contractor_id=b.contractor_id,
         job_id=b.job_id,
+        job_location=(
+            schemas.JobLocation(lat=b.job_lat, lng=b.job_lng)
+            if b.job_lat is not None and b.job_lng is not None
+            else None
+        ),
         status=b.status,
         message=b.message,
         created_at=b.created_at,
@@ -364,9 +374,62 @@ def match_resources(
 # ---------- booking requests (contractor requests, owner accepts/rejects) ----------
 
 
+def _fetch_job_location(job_id: str, authorization: str) -> tuple[float, float]:
+    """Fetch the authoritative site coordinates using the contractor's JWT.
+
+    platform-spine owns job locations. Forwarding the caller's token preserves
+    its existing role and job-access checks; resource-network never reads its DB.
+    """
+    if not authorization:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "MISSING_TOKEN", "message": "Authorization token is required."},
+        )
+    request = UrlRequest(
+        f"{PLATFORM_SPINE_URL}/v1/jobs/{job_id}",
+        headers={"Authorization": authorization, "Accept": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=4) as response:
+            job = json.loads(response.read())
+    except HTTPError as exc:
+        if exc.code == 404:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "JOB_NOT_FOUND", "message": "The linked job was not found."},
+            )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "JOB_LOCATION_UNAVAILABLE", "message": "Could not verify the linked job location."},
+        ) from exc
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "JOB_LOCATION_UNAVAILABLE", "message": "Could not verify the linked job location."},
+        ) from exc
+
+    location = job.get("location") if isinstance(job, dict) else None
+    lat = location.get("lat") if isinstance(location, dict) else None
+    lng = location.get("lng") if isinstance(location, dict) else None
+    if (
+        not isinstance(lat, (int, float))
+        or not isinstance(lng, (int, float))
+        or not isfinite(lat)
+        or not isfinite(lng)
+        or not -90 <= lat <= 90
+        or not -180 <= lng <= 180
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "JOB_LOCATION_UNAVAILABLE", "message": "The linked job has no valid site location."},
+        )
+    return float(lat), float(lng)
+
+
 @app.post("/v1/bookings", response_model=schemas.BookingRequestResponse, status_code=201)
 def create_booking_request(
     payload: schemas.BookingRequestCreate,
+    request: Request,
     db: Session = Depends(get_db),
     claims: dict = Depends(require_role("contractor")),
 ):
@@ -407,11 +470,19 @@ def create_booking_request(
             },
         )
 
+    job_lat, job_lng = (None, None)
+    if payload.job_id:
+        job_lat, job_lng = _fetch_job_location(
+            str(payload.job_id), request.headers.get("Authorization", "")
+        )
+
     booking = models.BookingRequest(
         resource_id=str(payload.resource_id),
         owner_id=resource.owner_id,
         contractor_id=claims["sub"],
         job_id=str(payload.job_id) if payload.job_id else None,
+        job_lat=job_lat,
+        job_lng=job_lng,
         message=payload.message,
         status="pending",
     )
