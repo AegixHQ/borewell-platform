@@ -87,7 +87,7 @@ export default function AuthScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.chrome }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.chrome }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={Platform.OS === "ios" ? TOP_INSET : 0}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
         {/* Both halves cap at the sheet width so a tablet or desktop browser
             gets a centred sign-in rather than a 1,300 px-wide form. */}
@@ -139,6 +139,10 @@ export default function AuthScreen() {
                 options={ROLE_OPTIONS}
               />
             </Field>
+          )}
+
+          {registering && role === "contractor" && (
+            <Alert tone="info">Google sign-up submits a contractor application for administrator review. Contractor access stays locked until approval.</Alert>
           )}
 
           <Field label="Email" error={fieldErrors.email}>
