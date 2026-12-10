@@ -33,7 +33,7 @@ lib/razorpay.js          Razorpay Checkout options + the HTML the native WebView
 lib/google.js            Google sign-in (native module; lib/google.web.js is a no-op)
 components/ui.js         buttons, cards, badges, pills, sheets, icons
 components/SiteMap.js    OSM tile map (sends the User-Agent/Referer OSM requires; falls back to CARTO), no native module
-components/RazorpaySheet.js  Razorpay Checkout in a WebView (.web.js loads checkout.js directly)
+components/RazorpaySheet.js  Razorpay Checkout in a WebView (.web.js loads checkout.js directly; currently not mounted by any screen)
 components/DepthGauge.js the depth ruler, in Views rather than SVG
 components/StageViews.js the 14-stage rail and the 5 customer steps
 components/AppShell.js   top bar, page header, tab bar
@@ -83,13 +83,16 @@ Reported honestly, per the root AGENTS.md:
   path the webhook drives), and a rig owner accepts a booking request
   (the listing flips to Reserved and drops out of the searchable count).
   No console or page errors.
-- Payments in demo mode, headless: customer approves, chooses **cash**, a
-  contractor confirms receipt (job shows Paid); cash declined then retried
-  online; online payment through the demo backend. The real Razorpay sheet
-  and Google sign-in have **not** been run - they need real credentials and a
-  device. The map falls back to CARTO tiles when OpenStreetMap is blocked
-  (seen in the headless browser); the OSM-with-headers path itself has not
-  been seen on an Android device.
+- Payment behavior in demo mode, headless: the demo backend can simulate
+  cash and online payment state transitions, including contractor cash
+  receipt confirmation. **No current screen imports or renders
+  `RazorpaySheet`**, so the UI does not currently launch Razorpay Checkout;
+  the demo online-payment path is not evidence of a working Razorpay sheet.
+  The sheet implementation exists but has not been exercised with real
+  credentials or on a device. Google sign-in also has not been run. The map
+  falls back to CARTO tiles when OpenStreetMap is blocked (seen in the
+  headless browser); the OSM-with-headers path itself has not been seen on an
+  Android device.
 - Walk-in customers, headless against `services/demo.js`: contractor opens a
   walk-in job (form validation shown), generates the quote, taps *Customer
   agreed*, then *Record cash received* (job shows Paid, "Walk-in" badge on the
