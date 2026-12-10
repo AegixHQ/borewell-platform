@@ -110,6 +110,8 @@ class ResourceMatchResult(BaseModel):
     hourly_rate: Optional[Decimal] = None
     vehicle_type: Optional[str] = None
     distance_km: float
+    lat: float
+    lng: float
 
 
 class ServiceAreaUpsertRequest(BaseModel):
