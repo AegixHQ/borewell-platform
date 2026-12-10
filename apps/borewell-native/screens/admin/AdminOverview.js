@@ -88,9 +88,9 @@ export default function AdminOverview() {
           <Button title="Manage" variant="light" size="sm" onPress={() => navigate("admin.people")} />
         </Row>
         <Row gap={10}>
-          <Count label="Customers" value={users.data ? people.customer : "–"} />
-          <Count label="Contractors" value={users.data ? people.contractor : "–"} />
-          <Count label="Rig owners" value={users.data ? people.resource_owner : "–"} />
+          <Count label="Customers" value={users.data ? people.customer : "–"} onPress={() => navigate("admin.people", { role: "customer" })} />
+          <Count label="Contractors" value={users.data ? people.contractor : "–"} onPress={() => navigate("admin.people", { role: "contractor" })} />
+          <Count label="Rig owners" value={users.data ? people.resource_owner : "–"} onPress={() => navigate("admin.people", { role: "resource_owner" })} />
         </Row>
       </Card>
 
@@ -121,11 +121,16 @@ export default function AdminOverview() {
   );
 }
 
-function Count({ label, value }) {
+function Count({ label, value, onPress }) {
   return (
-    <View style={{ flex: 1, backgroundColor: colors.ground, borderRadius: 16, padding: 12, gap: 4 }}>
+    <Card
+      onPress={onPress}
+      accessibilityLabel={`${label}: ${value ?? 0}`}
+      accessibilityHint={`Opens ${label.toLowerCase()} accounts`}
+      style={{ flex: 1, backgroundColor: colors.ground, borderRadius: 16, padding: 12, gap: 4 }}
+    >
       <Amount size={22}>{value ?? 0}</Amount>
       <Body size={11} muted numberOfLines={1}>{label}</Body>
-    </View>
+    </Card>
   );
 }
