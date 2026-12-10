@@ -55,3 +55,13 @@ def client():
         yield c
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def _stub_shared_token_revocation(monkeypatch):
+    """Keep service tests independent of a live Redis process.
+
+    The revocation store has focused unit tests; API behavior tests use
+    active test identities unless a test explicitly overrides this check.
+    """
+    monkeypatch.setattr("app.deps.is_user_revoked", lambda _user_id: False)
