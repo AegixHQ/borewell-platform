@@ -76,7 +76,7 @@ export const STAGE_LABELS = {
   service_history: "Service history",
 };
 
-// The 14 stages grouped into the phases the contractor filters by.
+// The 13 stages grouped into the phases the contractor filters by.
 export const PHASES = [
   { key: "leads", label: "Leads", stages: ["lead", "site_location", "requirement"] },
   { key: "estimating", label: "Estimating", stages: ["estimation", "price_calculation"] },
