@@ -65,6 +65,8 @@ def test_match_ranks_by_distance_nearest_first(client):
     assert body[0]["resource_id"] == near["resource_id"]
     assert body[1]["resource_id"] == far["resource_id"]
     assert body[0]["distance_km"] < body[1]["distance_km"]
+    assert body[0]["lat"] == MADURAI[0]
+    assert body[0]["lng"] == MADURAI[1]
 
 
 def test_match_excludes_resources_without_location(client):
