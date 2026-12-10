@@ -61,3 +61,13 @@ def approve_test_contractor(client, email):
         user = db.query(User).filter(User.email.ilike(email)).one()
         user.approval_status = "active"
         db.commit()
+
+
+@pytest.fixture(autouse=True)
+def _stub_shared_token_revocation(monkeypatch):
+    """Keep service tests independent of a live Redis process.
+
+    The revocation store has focused unit tests; API behavior tests use
+    active test identities unless a test explicitly overrides this check.
+    """
+    monkeypatch.setattr("app.deps.is_user_revoked", lambda _user_id: False)
