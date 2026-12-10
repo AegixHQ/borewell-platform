@@ -6,14 +6,14 @@
  */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { PLATFORM_SPINE_URL, approveContractorApplication, createContractor, listContractorApplications, listUsers, rejectContractorApplication } from "../../services/platform";
+import { PLATFORM_SPINE_URL, approveContractorApplication, createContractor, listContractorApplications, listUsers, rejectContractorApplication, updateUser } from "../../services/platform";
 import { formatRelative } from "../../theme";
 import { assertValid, chain, emailError, generatePassword, normaliseEmail, passwordError, phoneError, useFieldRefs } from "../../lib/form";
 import { useAction, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import {
-  Alert, Avatar, Badge, Body, Button, Card, Confirm, EmptyState, Field, Input, Inset, KeyValue, LoadError, Pills, Row, Screen,
+  Alert, Avatar, Badge, Body, Button, Card, Confirm, EmptyState, Field, Icon, Input, Inset, KeyValue, LoadError, Pills, Row, Screen,
   SectionTitle, Sheet, SkeletonList, Toast,
 } from "../../components/ui";
 
@@ -29,10 +29,12 @@ const ROLE_TONES = { customer: "neutral", contractor: "saffron", resource_owner:
 // UserSummary.status - only the non-default states get a badge.
 const STATUS_BADGES = { pending: ["Pending approval", "saffron"], rejected: ["Rejected", "red"] };
 
-export default function AdminPeople() {
+export default function AdminPeople({ params }) {
   const { session } = useSession();
-  const [filter, setFilter] = useState("all");
+  const initialFilter = ROLE_FILTERS.some((item) => item.value === params?.role) ? params.role : "all";
+  const [filter, setFilter] = useState(initialFilter);
   const [adding, setAdding] = useState(false);
+  const [selectedUser, setSelectedUser] = useState(null);
   const [toast, setToast] = useToast();
   const [query, setQuery] = useState("");
   // { application, decision: "approve" | "reject" } while the confirm sheet is open
@@ -150,7 +152,12 @@ export default function AdminPeople() {
       {shown.map((user) => {
         const statusBadge = STATUS_BADGES[user.status];
         return (
-          <Card key={user.user_id}>
+          <Card
+            key={user.user_id}
+            onPress={() => setSelectedUser(user)}
+            accessibilityLabel={`Open account details for ${user.email}`}
+            accessibilityHint="Opens account details and contact editing"
+          >
             <Row gap={12}>
               <Avatar initials={(user.email || "?").slice(0, 2).toUpperCase()} tone={user.role === "contractor" ? "saffron" : "neutral"} />
               <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
@@ -163,6 +170,7 @@ export default function AdminPeople() {
                 <Badge tone={ROLE_TONES[user.role] || "neutral"}>{ROLE_LABELS[user.role] || user.role}</Badge>
                 {statusBadge && <Badge tone={statusBadge[1]}>{statusBadge[0]}</Badge>}
               </View>
+              <Icon name="chevronRight" size={16} color="#8A8F98" />
             </Row>
           </Card>
         );
@@ -182,6 +190,19 @@ export default function AdminPeople() {
         onClose={() => setReviewing(null)}
       />
 
+      {selectedUser && (
+        <UserDetailsSheet
+          user={selectedUser}
+          token={session.token}
+          onClose={() => setSelectedUser(null)}
+          onUpdated={async (updated) => {
+            setSelectedUser(updated);
+            setToast("Account details updated");
+            await users.reload({ quiet: true });
+          }}
+        />
+      )}
+
       {adding && (
         <AddContractorSheet
           token={session.token}
@@ -191,6 +212,64 @@ export default function AdminPeople() {
       )}
       <Toast message={toast} />
     </Screen>
+  );
+}
+
+function UserDetailsSheet({ user, token, onClose, onUpdated }) {
+  const action = useAction();
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phone, setPhone] = useState(user.phone || "");
+
+  async function savePhone() {
+    await action.run(async () => {
+      const updated = await updateUser(PLATFORM_SPINE_URL, token, user.user_id, {
+        phone: phone.trim() || null,
+      });
+      await onUpdated(updated);
+      setEditingPhone(false);
+    });
+  }
+
+  const status = STATUS_BADGES[user.status];
+  return (
+    <Sheet
+      visible
+      title="Account details"
+      onClose={onClose}
+      actions={editingPhone ? (
+        <Row gap={8}>
+          <Button title="Cancel" variant="light" style={{ flex: 1 }} disabled={action.busy} onPress={() => { setPhone(user.phone || ""); setEditingPhone(false); }} />
+          <Button title={action.busy ? "Saving…" : "Save phone"} style={{ flex: 1 }} busy={action.busy} onPress={savePhone} />
+        </Row>
+      ) : <Button title="Edit phone" onPress={() => setEditingPhone(true)} />}
+    >
+      <Row gap={12}>
+        <Avatar initials={(user.email || "?").slice(0, 2).toUpperCase()} tone={user.role === "contractor" ? "saffron" : "neutral"} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Body weight="700">{user.email}</Body>
+          <Body size={12} muted>{ROLE_LABELS[user.role] || user.role}</Body>
+        </View>
+        <Badge tone={status?.[1] || "green"}>{status?.[0] || "Active"}</Badge>
+      </Row>
+      <Inset>
+        <KeyValue k="Account ID" v={user.user_id} />
+        <KeyValue k="Email" v={user.email} />
+        <KeyValue k="Role" v={ROLE_LABELS[user.role] || user.role} />
+        <KeyValue k="Status" v={user.status || "active"} />
+        <KeyValue k="Joined" v={user.created_at ? formatRelative(user.created_at) : "—"} />
+      </Inset>
+      {editingPhone ? (
+        <Field label="Phone" hint="Enter a 10-digit Indian mobile number, optionally with +91.">
+          <Input value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98765 43210" />
+        </Field>
+      ) : (
+        <Inset>
+          <KeyValue k="Phone" v={user.phone || "Not provided"} />
+        </Inset>
+      )}
+      <Body size={12} muted>Email, role and approval status are protected account identity fields. Use the contractor application actions to approve or reject access.</Body>
+      {!!action.error && <Alert>{action.error}</Alert>}
+    </Sheet>
   );
 }
 
