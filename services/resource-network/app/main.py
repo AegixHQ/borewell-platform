@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from math import isfinite
 
 import httpx
-
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
