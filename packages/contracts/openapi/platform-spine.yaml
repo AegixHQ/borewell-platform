@@ -281,6 +281,28 @@ paths:
                 items: { $ref: '#/components/schemas/UserSummary' }
         '403': { description: Caller is not an admin }
         '422': { description: Unknown role filter }
+  /v1/admin/users/{user_id}:
+    patch:
+      summary: Update an account contact phone (admin only)
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminUpdateUserRequest' }
+      responses:
+        '200':
+          description: Updated account summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSummary' }
+        '403': { description: Caller is not an admin }
+        '404': { description: User not found }
+        '422': { description: Invalid phone number or request body }
   /v1/jobs/{job_id}:
     get:
       summary: Get a single job's current state
@@ -399,6 +421,11 @@ paths:
 
 components:
   schemas:
+    AdminUpdateUserRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        phone: { type: string, nullable: true, maxLength: 20, description: "10-digit Indian mobile number, optionally prefixed with +91; null clears the phone." }
     UserSummary:
       type: object
       properties:
