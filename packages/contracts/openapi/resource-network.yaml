@@ -102,7 +102,7 @@ paths:
           description: Not the owning contractor
         '404':
           description: Resource not found
-  /v1/deletion-check/users/{user_id}:
+  /v1/bookings/deletion-check/{user_id}:
     get:
       summary: Check whether a customer, contractor or resource owner has active resource bookings before account deletion
       description: |
