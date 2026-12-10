@@ -26,7 +26,7 @@ _NAMESPACE = uuid.UUID("12345678-1234-5678-1234-567812345678")
 def make_token(user_id: str, role: str) -> str:
     stable_uuid = str(uuid.uuid5(_NAMESPACE, user_id))
     return jwt.encode(
-        {"sub": stable_uuid, "role": role, "exp": int(time.time()) + 3600},
+        {"sub": stable_uuid, "role": role, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         JWT_SECRET_FOR_TESTS,
         algorithm="HS256",
     )
@@ -55,3 +55,13 @@ def client():
         yield c
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def _stub_shared_token_revocation(monkeypatch):
+    """Keep service tests independent of a live Redis process.
+
+    The revocation store has focused unit tests; API behavior tests use
+    active test identities unless a test explicitly overrides this check.
+    """
+    monkeypatch.setattr("app.deps.is_token_revoked", lambda _user_id, _issued_at: False)
