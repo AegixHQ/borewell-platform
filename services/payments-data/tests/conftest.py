@@ -143,4 +143,4 @@ def _stub_shared_token_revocation(monkeypatch):
     The revocation store has focused unit tests; API behavior tests use
     active test identities unless a test explicitly overrides this check.
     """
-    monkeypatch.setattr("app.deps.is_user_revoked", lambda _user_id: False)
+    monkeypatch.setattr("app.deps.is_token_revoked", lambda _user_id, _issued_at: False)
