@@ -3,6 +3,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.security import decode_access_token
+from app.token_revocation import TokenRevocationUnavailable, is_user_revoked
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -16,12 +17,28 @@ def get_current_claims(
             detail={"code": "MISSING_TOKEN", "message": "Authorization token is required."},
         )
     try:
-        return decode_access_token(credentials.credentials)
+        claims = decode_access_token(credentials.credentials)
     except jwt.PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOKEN", "message": "Token is invalid or expired."},
         )
+    try:
+        if is_user_revoked(claims["sub"]):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "ACCOUNT_DEACTIVATED", "message": "This account is no longer active."},
+            )
+    except TokenRevocationUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "AUTH_REVOCATION_UNAVAILABLE",
+                "message": "Authentication status cannot be verified right now.",
+            },
+            headers={"Retry-After": "5"},
+        )
+    return claims
 
 
 def require_role(*allowed_roles: str):
