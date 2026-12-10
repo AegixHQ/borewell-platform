@@ -37,9 +37,12 @@ HS256 pinned; bcrypt; no raw SQL; CORS credentials off.
    do the staging-CA run described in `docs/deployment/PRODUCTION.md` first.
    Until you use the overlay, passwords and tokens cross the network in clear.
    **Do not let a real customer on before it is on.**
-2. **A contractor still sees all customers' data.** Closing sign-up (#2) limits
-   *who* can be one; it is not tenancy. Before a second contractor exists, jobs
-   and payments need a `contractor_id` scope on every read.
+2. **A contractor still sees all customers' data.** Closing password-based
+   sign-up (#2) limits *who* can become one; it is not tenancy. Google-verified
+   contractor sign-up may submit a pending application, but it receives no
+   access token until an administrator approves it. Do not approve a second
+   active contractor until jobs and payments have `contractor_id` scoping on
+   every read; otherwise the second contractor can see every customer's data.
 3. **Traefik mounts `/var/run/docker.sock`.** A compromise of the gateway is a
    compromise of the host. Put a socket proxy in front, or switch to the file
    provider. Not changed: it needs testing against a live Docker host.
