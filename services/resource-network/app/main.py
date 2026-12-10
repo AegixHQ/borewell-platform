@@ -509,7 +509,9 @@ def check_user_deletion_bookings(
     Completed/rejected/cancelled records remain untouched as history.
     """
     target_id = str(user_id)
-    if claims["role"] != "admin" and (claims["sub"] != target_id or claims["role"] != role):
+    if claims["role"] != "admin" and (
+        claims["sub"] != target_id or claims["role"] != role
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -519,9 +521,13 @@ def check_user_deletion_bookings(
         )
 
     if role == "resource_owner":
-        base = db.query(models.BookingRequest).filter(models.BookingRequest.owner_id == target_id)
+        base = db.query(models.BookingRequest).filter(
+            models.BookingRequest.owner_id == target_id
+        )
     elif role == "contractor":
-        base = db.query(models.BookingRequest).filter(models.BookingRequest.contractor_id == target_id)
+        base = db.query(models.BookingRequest).filter(
+            models.BookingRequest.contractor_id == target_id
+        )
     else:
         # Customer accounts do not own or request resource bookings.
         base = db.query(models.BookingRequest).filter(False)
