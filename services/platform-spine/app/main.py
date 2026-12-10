@@ -534,7 +534,9 @@ def admin_revoke_user_sessions(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "code": "AUTH_REVOCATION_UNAVAILABLE",
-                "message": "Sessions could not be revoked because the shared security store is unavailable.",
+                "message": (
+                    "Sessions could not be revoked because the shared security store is unavailable."
+                ),
             },
             headers={"Retry-After": "5"},
         )
