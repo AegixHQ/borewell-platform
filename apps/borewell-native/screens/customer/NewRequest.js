@@ -30,6 +30,7 @@ export default function NewRequest() {
   const { busy, error, run } = useAction();
   const [pinned, setPinned] = useState(null);
   const [selectedAddress, setSelectedAddress] = useState(null);
+  const [mapKey, setMapKey] = useState(0);
   const [jobType, setJobType] = useState("agricultural");
 
   const areas = useLoad(() => listServiceAreas(RESOURCE_NETWORK_URL, session.token), [session.token]);
@@ -76,10 +77,15 @@ export default function NewRequest() {
             <View style={{ padding: 16, paddingBottom: 0 }}>
           <LocationControls
             selectedAddress={selectedAddress}
-            onSelect={(next, address) => { setPinned(next); setSelectedAddress(address); }}
+            onSelect={(next, address) => {
+              setPinned(next);
+              setSelectedAddress(address);
+              setMapKey((key) => key + 1);
+            }}
           />
         </View>
         <SiteMap
+          key={mapKey}
           draggable
           onMove={(next) => { setPinned(next); setSelectedAddress(null); }}
           areas={areas.data || []}
