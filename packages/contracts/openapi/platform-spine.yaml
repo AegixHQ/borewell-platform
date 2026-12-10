@@ -264,6 +264,44 @@ paths:
         '403': { description: Caller is not an admin }
         '404': { description: No pending contractor application with this ID }
         '409': { description: Application is no longer pending }
+  /v1/users/me:
+    delete:
+      summary: Delete the authenticated customer's or resource owner's account
+      description: |
+        Self-service deletion is permitted only for customer and resource_owner
+        roles. Contractors must be deleted by an administrator using
+        DELETE /v1/admin/users/{user_id}; admins cannot self-delete through
+        this operation. The account is deactivated and personal account
+        identifiers are anonymised; job, booking, quotation and service-history
+        records remain for audit and other participants. Existing access tokens
+        for the deleted user must be rejected by every service.
+      responses:
+        '204': { description: Account deactivated and personal account data anonymised }
+        '401': { description: Missing or invalid token }
+        '403': { description: Contractor and admin accounts cannot self-delete }
+        '409': { description: An active accepted booking or other in-progress obligation must be resolved first }
+
+  /v1/admin/users/{user_id}:
+    delete:
+      summary: Delete a contractor account (administrator only)
+      description: |
+        Only an administrator may delete a contractor account. The target
+        must have role=contractor. The account is deactivated and personal
+        account identifiers are anonymised; historical jobs, quotations,
+        bookings and service records remain. All services must reject existing
+        access tokens for this user after deactivation.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Contractor account deactivated and personal account data anonymised }
+        '401': { description: Missing or invalid token }
+        '403': { description: Administrator role required }
+        '404': { description: Contractor account not found }
+        '409': { description: Active obligations prevent safe deletion }
+
   /v1/admin/users:
     get:
       summary: Every account, newest first (admin only). Never includes password hashes.
