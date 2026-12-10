@@ -18,6 +18,7 @@ import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
+import LocationControls from "../../components/LocationControls";
 import {
   Alert, Body, Button, Card, Field, Icon, Input, JobTypeIcon, LoadError, Loading, OptionRow, Row, Screen, Tile, Title,
 } from "../../components/ui";
@@ -47,6 +48,7 @@ export default function WalkIn() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [pinned, setPinned] = useState(null);
+  const [selectedAddress, setSelectedAddress] = useState(null);
   const [jobType, setJobType] = useState("agricultural");
   // A field shows its error once it has been left (or on submit), not while
   // the contractor is still typing into it.
@@ -124,7 +126,20 @@ export default function WalkIn() {
             <Loading label="Loading the map…" />
           </View>
         ) : (
-          <SiteMap draggable onMove={setPinned} areas={areas.data || []} center={start} zoom={11} height={260} />
+          <View style={{ padding: 16, paddingBottom: 0 }}>
+            <LocationControls
+              selectedAddress={selectedAddress}
+              onSelect={(next, address) => { setPinned(next); setSelectedAddress(address); }}
+            />
+          </View>
+          <SiteMap
+            draggable
+            onMove={(next) => { setPinned(next); setSelectedAddress(null); }}
+            areas={areas.data || []}
+            center={point}
+            zoom={11}
+            height={260}
+          />
         )}
         <View style={{ padding: 16, gap: 10 }}>
           <Row gap={12}>
