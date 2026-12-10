@@ -128,6 +128,7 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
     resource.lat !== null && resource.lat !== undefined ? { lat: resource.lat, lng: resource.lng } : PILOT_CENTER
   );
   const [selectedAddress, setSelectedAddress] = useState(null);
+  const [mapKey, setMapKey] = useState(0);
 
   const refs = useFieldRefs(3); // name, vehicle, hourly rate (notes is multiline: Enter stays a newline)
   const [showErrors, setShowErrors] = useState(false);
@@ -228,10 +229,15 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
       <Field label="Where is it based?" hint="Search for an address, use your location, or drag the map pin.">
         <LocationControls
           selectedAddress={selectedAddress}
-          onSelect={(next, address) => { setPoint(next); setSelectedAddress(address); }}
+          onSelect={(next, address) => {
+            setPoint(next);
+            setSelectedAddress(address);
+            setMapKey((key) => key + 1);
+          }}
         />
         <View style={{ borderRadius: 18, overflow: "hidden" }}>
           <SiteMap
+            key={mapKey}
             draggable
             onMove={(next) => { setPoint(next); setSelectedAddress(null); }}
             center={point}
