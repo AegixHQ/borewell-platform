@@ -138,7 +138,9 @@ paths:
                     status: { type: string }
                     hourly_rate: { type: string, format: decimal }
                     vehicle_type: { type: string }
-                    distance_km: { type: number }
+                    distance_km: { type: number, description: "Straight-line distance from the requested site; used for ranking only, not road distance." }
+                    lat: { type: number, description: "Resource base latitude, for map markers and route planning." }
+                    lng: { type: number, description: "Resource base longitude, for map markers and route planning." }
         '403':
           description: Contractor only
   /v1/service-areas:
@@ -353,6 +355,13 @@ components:
         owner_id: { type: string, format: uuid }
         contractor_id: { type: string, format: uuid }
         job_id: { type: string, format: uuid, nullable: true }
+        job_location:
+          type: object
+          nullable: true
+          description: Job site coordinates, included when the booking references a valid job. Visible to the contractor who created the request and the owner of the requested resource.
+          properties:
+            lat: { type: number }
+            lng: { type: number }
         status: { type: string, enum: [pending, accepted, rejected, cancelled, completed] }
         message: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
