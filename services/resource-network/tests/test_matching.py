@@ -4,6 +4,7 @@ style flow, docs/adr/0004), and /v1/service-areas (pilot water-depth
 reference data)."""
 from decimal import Decimal
 
+from app import main
 from tests.conftest import make_token
 
 # Real Madurai-district-area coordinates for realistic distance testing.
@@ -173,6 +174,32 @@ def test_match_result_includes_hourly_rate_and_vehicle_type(client):
     body = resp.json()[0]
     assert Decimal(body["hourly_rate"]) == Decimal("1250.50")
     assert body["vehicle_type"] == "Rotary Rig"
+
+
+
+def test_booking_snapshots_authoritative_job_location_for_both_parties(client, monkeypatch):
+    owner = make_token("owner-book-location", "resource_owner")
+    contractor = make_token("contractor-book-location", "contractor")
+    resource = _create_resource(client, owner, name="Located Rig")
+    job_id = "d6f7e6f0-3a35-4b66-9a2d-1f4d18c1e777"
+    monkeypatch.setattr(
+        main,
+        "_fetch_job_location",
+        lambda requested_job_id, authorization: (9.5851, 77.9624),
+    )
+
+    created = client.post(
+        "/v1/bookings",
+        json={"resource_id": resource["resource_id"], "job_id": job_id},
+        headers={"Authorization": f"Bearer {contractor}"},
+    )
+    assert created.status_code == 201
+    assert created.json()["job_location"] == {"lat": 9.5851, "lng": 77.9624}
+
+    for token in (owner, contractor):
+        listed = client.get("/v1/bookings", headers={"Authorization": f"Bearer {token}"})
+        assert listed.status_code == 200
+        assert listed.json()[0]["job_location"] == {"lat": 9.5851, "lng": 77.9624}
 
 
 # ---------- POST /v1/bookings: contractor requests, owner accepts/rejects ----------
