@@ -102,6 +102,36 @@ paths:
           description: Not the owning contractor
         '404':
           description: Resource not found
+  /v1/bookings/deletion-check/{user_id}:
+    get:
+      summary: Check whether a customer, contractor or resource owner has active resource bookings before account deletion
+      description: |
+        The caller must be the target user or an administrator. For customer
+        accounts, the resource-network service normally returns zero bookings.
+        For resource_owner and contractor accounts, counts are scoped to the
+        target's role in booking_requests. Accepted bookings block deletion;
+        pending requests are returned separately so the caller can explain
+        that they will be cancelled when the account is deactivated. Historical
+        completed, rejected and cancelled bookings do not block deletion.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Resource-network deletion preflight
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id, active_booking_count, pending_booking_count]
+                properties:
+                  user_id: { type: string, format: uuid }
+                  active_booking_count: { type: integer, minimum: 0, description: Accepted bookings; any nonzero value blocks deletion. }
+                  pending_booking_count: { type: integer, minimum: 0, description: Pending requests that are cancelled during deactivation. }
+        '401': { description: Missing or invalid token }
+        '403': { description: Caller is neither the target user nor an administrator }
   /v1/resources/match:
     post:
       summary: |
