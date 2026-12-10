@@ -112,11 +112,16 @@ def test_contractor_signup_via_google_is_pending(client):
     assert resp.json()["application_status"] == "pending"
 
 
-def test_contractor_signup_via_google_respects_the_closed_flag(client, monkeypatch):
+def test_google_contractor_application_is_allowed_but_stays_pending_when_password_signup_is_closed(client, monkeypatch):
     monkeypatch.setenv("ALLOW_PUBLIC_CONTRACTOR_REGISTRATION", "0")
     resp = sign_in(client, id_token(), role="contractor")
-    assert resp.status_code == 403
-    assert resp.json()["error"]["code"] == "CONTRACTOR_REGISTRATION_CLOSED"
+    assert resp.status_code == 202
+    assert resp.json()["application_status"] == "pending"
+    assert "access_token" not in resp.json()
+
+    login = client.post("/v1/auth/login", json={"email": "asha@gmail.com", "password": "any-password-123"})
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "CONTRACTOR_PENDING_APPROVAL"
 
 
 def test_admin_account_cannot_sign_in_with_google(client):
