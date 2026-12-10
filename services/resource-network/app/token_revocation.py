@@ -1,7 +1,6 @@
 import os
-import time
-
 import redis
+import time
 
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
