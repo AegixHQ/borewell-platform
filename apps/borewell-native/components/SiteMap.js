@@ -22,7 +22,7 @@
  * contract, so callers can render marketplace pins. Keep the straight-line
  * distance label distinct from road distance and ETA.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Image, Linking, PanResponder, Pressable, Text, View } from "react-native";
 import { PILOT_CENTER, colors } from "../theme";
 import { Icon } from "./ui";
@@ -98,16 +98,6 @@ export default function SiteMap({
   const [centre, setCentre] = useState(start);
   const [width, setWidth] = useState(0);
 
-  useEffect(() => {
-    if (
-      center &&
-      (Math.abs(center.lat - centre.lat) > 0.000001 ||
-        Math.abs(center.lng - centre.lng) > 0.000001)
-    ) {
-      setCentre(center);
-      setDrag({ x: 0, y: 0 });
-    }
-  }, [center?.lat, center?.lng, centre.lat, centre.lng]);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [providerIdx, setProviderIdx] = useState(preferred);
   const provider = PROVIDERS[providerIdx] || null;
