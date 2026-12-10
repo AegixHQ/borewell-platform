@@ -112,7 +112,9 @@ def test_contractor_signup_via_google_is_pending(client):
     assert resp.json()["application_status"] == "pending"
 
 
-def test_google_contractor_application_is_allowed_but_stays_pending_when_password_signup_is_closed(client, monkeypatch):
+def test_google_contractor_application_stays_pending_when_password_signup_is_closed(
+    client, monkeypatch
+):
     monkeypatch.setenv("ALLOW_PUBLIC_CONTRACTOR_REGISTRATION", "0")
     resp = sign_in(client, id_token(), role="contractor")
     assert resp.status_code == 202
