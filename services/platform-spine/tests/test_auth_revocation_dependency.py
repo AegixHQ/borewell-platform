@@ -1,10 +1,10 @@
 import pytest
-from fastapi import HTTPException
-from fastapi.security import HTTPAuthorizationCredentials
 
 from app import deps
 from app.security import create_access_token
 from app.token_revocation import TokenRevocationUnavailable
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 
 
 def _credentials(user_id="00000000-0000-0000-0000-000000000123"):
