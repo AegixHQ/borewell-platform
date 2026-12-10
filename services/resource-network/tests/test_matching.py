@@ -5,6 +5,7 @@ reference data)."""
 from decimal import Decimal
 
 from app import main
+
 from tests.conftest import make_token
 
 # Real Madurai-district-area coordinates for realistic distance testing.
