@@ -49,6 +49,7 @@ export default function WalkIn() {
   const [phone, setPhone] = useState("");
   const [pinned, setPinned] = useState(null);
   const [selectedAddress, setSelectedAddress] = useState(null);
+  const [mapKey, setMapKey] = useState(0);
   const [jobType, setJobType] = useState("agricultural");
   // A field shows its error once it has been left (or on submit), not while
   // the contractor is still typing into it.
@@ -130,10 +131,15 @@ export default function WalkIn() {
             <View style={{ padding: 16, paddingBottom: 0 }}>
             <LocationControls
               selectedAddress={selectedAddress}
-              onSelect={(next, address) => { setPinned(next); setSelectedAddress(address); }}
+              onSelect={(next, address) => {
+                setPinned(next);
+                setSelectedAddress(address);
+                setMapKey((key) => key + 1);
+              }}
             />
           </View>
           <SiteMap
+            key={mapKey}
             draggable
             onMove={(next) => { setPinned(next); setSelectedAddress(null); }}
             areas={areas.data || []}
