@@ -9,25 +9,25 @@ class FakeRedis:
         self.values = {}
         self.expiries = {}
 
-    def exists(self, key):
-        return int(key in self.values)
+    def get(self, key):
+        return self.values.get(key)
 
     def set(self, key, value, ex):
         self.values[key] = value
         self.expiries[key] = ex
 
 
-def test_revoke_user_tokens_sets_shared_key_with_expiry(monkeypatch):
+def test_revoke_user_tokens_records_timestamp_with_expiry(monkeypatch):
     store = FakeRedis()
     monkeypatch.setattr(token_revocation, "_get_client", lambda: store)
 
     token_revocation.revoke_user_tokens("user-123", ttl_seconds=900)
 
     key = f"{token_revocation.REVOCATION_KEY_PREFIX}user-123"
-    assert store.values[key] == "1"
     assert store.expiries[key] == 900
-    assert token_revocation.is_user_revoked("user-123") is True
-    assert token_revocation.is_user_revoked("another-user") is False
+    assert token_revocation.is_token_revoked("user-123", 1) is True
+    assert token_revocation.is_token_revoked("another-user", 1) is False
+    assert token_revocation.is_token_revoked("user-123", float(store.values[key]) + 1) is False
 
 
 def test_revocation_rejects_invalid_user_or_ttl():
@@ -39,7 +39,7 @@ def test_revocation_rejects_invalid_user_or_ttl():
 
 def test_revocation_store_errors_are_not_treated_as_active(monkeypatch):
     class BrokenRedis:
-        def exists(self, _key):
+        def get(self, _key):
             raise redis.ConnectionError("redis unavailable")
 
         def set(self, *_args, **_kwargs):
@@ -48,6 +48,6 @@ def test_revocation_store_errors_are_not_treated_as_active(monkeypatch):
     monkeypatch.setattr(token_revocation, "_get_client", lambda: BrokenRedis())
 
     with pytest.raises(token_revocation.TokenRevocationUnavailable):
-        token_revocation.is_user_revoked("user-123")
+        token_revocation.is_token_revoked("user-123", 1)
     with pytest.raises(token_revocation.TokenRevocationUnavailable):
         token_revocation.revoke_user_tokens("user-123")
