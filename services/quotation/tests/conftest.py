@@ -28,7 +28,7 @@ def make_token(user_id: str, role: str) -> str:
     response schema's UUID typing."""
     stable_uuid = str(uuid.uuid5(_NAMESPACE, user_id))
     return jwt.encode(
-        {"sub": stable_uuid, "role": role, "exp": int(time.time()) + 3600},
+        {"sub": stable_uuid, "role": role, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         JWT_SECRET_FOR_TESTS,
         algorithm="HS256",
     )
