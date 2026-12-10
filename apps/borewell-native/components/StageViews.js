@@ -2,9 +2,9 @@
  * The two ways a job's progress is shown, ported from
  * apps/web-app/src/components/StageViews.jsx.
  *
- * StageRail   - the full 14-stage rail platform-spine's state machine
+ * StageRail   - the full 13-stage rail of platform-spine's state machine
  *               enforces, for the contractor.
- * CustomerSteps - the same 14 stages collapsed into the 5 a customer cares
+ * CustomerSteps - the 13 stages collapsed into the 5 a customer cares
  *               about. Both read their labels from theme.js; no screen
  *               re-labels a stage itself.
  */
