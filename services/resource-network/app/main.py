@@ -497,6 +497,7 @@ def create_booking_request(
 @app.get("/v1/bookings/deletion-check/{user_id}")
 def check_user_deletion_bookings(
     user_id: uuid.UUID,
+    role: str = Query(..., pattern="^(customer|resource_owner|contractor)$"),
     db: Session = Depends(get_db),
     claims: dict = Depends(require_role("customer", "resource_owner", "contractor", "admin")),
 ):
@@ -508,7 +509,7 @@ def check_user_deletion_bookings(
     Completed/rejected/cancelled records remain untouched as history.
     """
     target_id = str(user_id)
-    if claims["role"] != "admin" and claims["sub"] != target_id:
+    if claims["role"] != "admin" and (claims["sub"] != target_id or claims["role"] != role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -517,15 +518,12 @@ def check_user_deletion_bookings(
             },
         )
 
-    if claims["role"] == "resource_owner":
+    if role == "resource_owner":
         base = db.query(models.BookingRequest).filter(models.BookingRequest.owner_id == target_id)
-    elif claims["role"] == "contractor":
+    elif role == "contractor":
         base = db.query(models.BookingRequest).filter(models.BookingRequest.contractor_id == target_id)
     else:
-        # A customer/admin target has no role-scoped booking relationship in
-        # resource-network; admin may still check a contractor/owner by target
-        # role only when the role is supplied by platform-spine. The generic
-        # endpoint therefore reports zero for customer/admin tokens.
+        # Customer accounts do not own or request resource bookings.
         base = db.query(models.BookingRequest).filter(False)
 
     active_count = base.filter(models.BookingRequest.status == "accepted").count()
