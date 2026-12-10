@@ -3,7 +3,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.security import decode_access_token
-from app.token_revocation import TokenRevocationUnavailable, is_user_revoked
+from app.token_revocation import TokenRevocationUnavailable, is_token_revoked
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -24,10 +24,10 @@ def get_current_claims(
             detail={"code": "INVALID_TOKEN", "message": "Token is invalid or expired."},
         )
     try:
-        if is_user_revoked(claims["sub"]):
+        if is_token_revoked(claims["sub"], claims["iat"]):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={"code": "ACCOUNT_DEACTIVATED", "message": "This account is no longer active."},
+                detail={"code": "TOKEN_REVOKED", "message": "This session has been revoked."},
             )
     except TokenRevocationUnavailable:
         raise HTTPException(
