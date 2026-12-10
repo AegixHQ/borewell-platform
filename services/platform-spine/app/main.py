@@ -404,7 +404,11 @@ def google_sign_in(payload: schemas.GoogleLoginRequest, db: Session = Depends(ge
                 "Choose a role to create one.",
             },
         )
-    _require_role_open_for_signup(payload.role)
+    # Google-verified contractor applicants may submit an application even when
+    # password-based public contractor registration is closed. They remain
+    # pending and receive no access token until an administrator approves them.
+    if payload.role != "contractor":
+        _require_role_open_for_signup(payload.role)
     user = models.User(
         email=email,
         # Random and never shown: this account signs in with Google only.
@@ -511,6 +515,28 @@ def admin_list_users(
     if limit is not None:
         query = query.offset(offset).limit(limit)
     return [_user_to_summary(u) for u in query.all()]
+
+
+@app.patch("/v1/admin/users/{user_id}", response_model=schemas.UserSummary)
+def admin_update_user(
+    user_id: uuid.UUID,
+    payload: schemas.AdminUpdateUserRequest,
+    db: Session = Depends(get_db),
+    claims: dict = Depends(require_role("admin")),
+):
+    """Update an account contact phone. Email, role and approval state are deliberately immutable here."""
+    user = db.query(models.User).filter(models.User.id == str(user_id)).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "USER_NOT_FOUND", "message": "No account with this ID exists."},
+        )
+    if "phone" in payload.model_fields_set:
+        user.phone = payload.phone
+        db.commit()
+        db.refresh(user)
+        logger.info("admin.user_updated admin=%s user_id=%s fields=phone", claims["sub"], user.id)
+    return _user_to_summary(user)
 
 
 @app.get("/v1/admin/contractor-applications", response_model=list[schemas.UserSummary])
