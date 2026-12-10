@@ -213,74 +213,43 @@ iOS-Android, skip this section entirely.
 
 ---
 
-## 6. Payments — Razorpay, and what your frontend actually needs to know
+## 6. Payments — backend capability only; not a frontend flow
 
-The backend owns the entire Razorpay integration — order creation, webhook
-verification, idempotency. Your frontend's job is narrower than it might
-look:
+**Product decision: payments are intentionally outside the customer and
+contractor frontend experience.** Customers and contractors settle both
+cash and online payments externally, outside the app. No frontend — native,
+web, or desktop — should expose checkout, Razorpay, cash-received actions,
+payment records, or payment-status management. Do not integrate the
+endpoints below into user-facing screens, and do not describe this as an
+unfinished feature waiting to be wired.
 
-1. `POST /v1/payments` with the approved quotation's total → creates a
-   `pending` payment record. There is one live payment per quotation:
-   calling it again while one is pending returns that payment; after it is
-   paid you get `409 ALREADY_PAID`. Send an `Idempotency-Key` and reuse it
-   on retries (double-taps are safe).
-2. `POST /v1/payments/{payment_id}/create-order` → returns a Razorpay
-   order, including `razorpay_key_id` (Razorpay's **public** key — this is
-   meant to be seen by the client, unlike the secret). Reopening this
-   endpoint for the same payment reuses the existing order rather than
-   creating a duplicate.
-3. Your frontend opens Razorpay's Checkout with that `key_id` and
-   `order_id` — **your frontend never needs its own copy of any Razorpay
-   key**, dev or prod.
-4. When Checkout succeeds it hands back `razorpay_order_id`,
-   `razorpay_payment_id` and `razorpay_signature`. Send them to
-   `POST /v1/payments/{payment_id}/verify`; the server checks the HMAC with
-   the key secret and only then marks the payment `completed`. The client's
-   own "it worked" is never trusted. Razorpay's signed webhook
-   (`/v1/payments/webhook`) is the backup that completes the same payment if
-   the app was closed before `/verify` ran — and the only path that works
-   when the server is not reachable from the internet, so `/verify` is what
-   makes local and pilot setups work. Both are idempotent.
+The `payments-data` service and its API routes remain in the backend for
+existing service compatibility and backend operations. Their presence in
+the gateway and OpenAPI contracts does not imply a supported frontend
+capability. Keep backend payment logic separate from frontend product
+flows.
 
-**Cash.** The customer can instead call
-`POST /v1/payments/{id}/choose-cash` (undo with `/choose-online`). The
-payment stays `pending` with `method: "cash"` until a contractor or admin
-calls `/confirm-cash` (→ `completed`) or `/reject-cash` (→ `failed`; the
-customer may start a new payment with a new idempotency key). A cash payment
-cannot be chosen once an online order exists for it. Completing it publishes
-the same `payment.completed` event, so the job advances exactly as for an
-online payment.
+The backend currently retains these capabilities:
 
-**Walk-in customers (no account).** A customer who comes to the contractor in
-person has no account, so the contractor stands in for them on that one job:
+- `POST /v1/payments` creates or reuses a pending payment record for an
+  approved quotation, with idempotency handling.
+- `POST /v1/payments/{payment_id}/create-order` creates or reuses a
+  Razorpay order.
+- `POST /v1/payments/{payment_id}/verify` verifies Razorpay's signature;
+  the signed webhook can also complete a payment.
+- Cash-related backend routes can record or confirm cash settlement,
+  including the walk-in cash route.
 
-1. `POST /v1/jobs/walk-in` (platform-spine, contractor/admin) with
-   `customer_name`, `customer_phone` (10-digit mobile), `location`, `job_type`.
-   The job gets `walk_in: true` and a **fresh `customer_id` that belongs to no
-   user** - nobody can sign in as it and no app customer ever sees the job.
-   Emits `job.created` like any other job.
-2. The contractor generates the quotation as usual. The quotation records
-   `walk_in` (copied from the job) and the customer/contractor ids.
-3. `POST /v1/quotations/{id}/approve` or `/reject` is allowed for the quoting
-   contractor (or an admin) **only when `walk_in` is true**; `decided_by`
-   records who decided. For every app customer's quotation it is still `403`.
-4. `POST /v1/payments/walk-in-cash` (payments-data, contractor/admin) with the
-   usual `job_id`, `quotation_id`, `amount` (exactly the approved total) and
-   `idempotency_key` creates the payment already `completed` (`method: "cash"`)
-   and publishes `payment.completed`. Walk-in quotations only (`403
-   NOT_A_WALK_IN` otherwise), by the contractor who quoted it. Online (Razorpay)
-   payment is not offered for walk-ins - there is no app to run Checkout in.
+These are backend-only capabilities. Frontend code must not call them,
+launch Razorpay Checkout, or present payment outcomes to users. The
+Razorpay helpers and sheet retained in the native app are dormant legacy
+scaffolding and must not be activated.
 
 **Google sign-in.** `POST /v1/auth/google` takes the Google ID token (and a
-`role` only for a first-time account), verifies it against Google's keys and
-audience (`GOOGLE_CLIENT_IDS`), and returns the same token as `/login`.
+`role` only for a first-time account), verifies it against Google's keys
+and audience (`GOOGLE_CLIENT_IDS`), and returns the same token as `/login`.
 A first-time account without a `role` gets `409 ROLE_REQUIRED`.
 
-**Practical consequence for you:** switching this backend from Razorpay
-test-mode to live-mode keys is a pure server-side env-var change with zero
-frontend code changes required — your integration code doesn't hardcode or
-branch on which mode is active, because it never sees the secret key at
-all, only whatever public `key_id` the backend hands back in step 2.
 
 ---
 
@@ -306,6 +275,11 @@ lead → site_location → requirement → estimation → price_calculation →
 quotation → customer_approval → booking → resource_allocation →
 drilling → progress → completion → payment → service_history
 ```
+
+The `payment` stage above describes backend lifecycle state only. It is not
+an instruction to add a payment step, screen, or user action to any frontend.
+Frontend job tracking must not expose payment status or wait for an in-app
+payment action.
 
 - Statuses only move forward, one step at a time — skipping a stage is
   rejected by the backend (`400`), so don't build frontend logic that

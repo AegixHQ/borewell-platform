@@ -74,10 +74,31 @@ export function useLoad(loader, deps = [], { pollMs } = {}) {
   };
 }
 
+/**
+ * Pull-to-refresh for a screen: reloads every useLoad passed in, quietly (the
+ * data already on screen stays put), and reports when they have all landed.
+ * Spread the result onto <Screen>.
+ */
+export function useRefresh(...loads) {
+  const [refreshing, setRefreshing] = useState(false);
+  async function onRefresh() {
+    setRefreshing(true);
+    try {
+      await Promise.all(loads.map((load) => load.reload({ quiet: true })));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  return { refreshing, onRefresh };
+}
+
 /** Tracks a one-off action (save, approve, accept) with busy + error state. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The API error code behind `error` (e.g. PRICING_RULE_MISSING), so a
+  // screen can offer the fix next to the message.
+  const [errorCode, setErrorCode] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const clearFieldError = useCallback((field) => {
     setFieldErrors((current) => {
@@ -90,18 +111,20 @@ export function useAction() {
   const run = useCallback(async (fn, { onError } = {}) => {
     setBusy(true);
     setError(null);
+    setErrorCode(null);
     setFieldErrors({});
     try {
       return await fn();
     } catch (err) {
       setError(onError ? onError(err) : err.message);
+      setErrorCode(err?.code || null);
       setFieldErrors(err?.fieldErrors && typeof err.fieldErrors === "object" ? err.fieldErrors : {});
       return undefined;
     } finally {
       setBusy(false);
     }
   }, []);
-  return { busy, error, fieldErrors, clearFieldError, setError, run };
+  return { busy, error, errorCode, fieldErrors, clearFieldError, setError, run };
 }
 
 /** Transient confirmation message ("Saved", "Request sent"). */

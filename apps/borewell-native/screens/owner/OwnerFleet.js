@@ -16,14 +16,14 @@ import {
   PILOT_CENTER, RESOURCE_STATUS_LABELS, RESOURCE_TYPES, colors, formatCoords,
   formatInr, resourceStatusTone,
 } from "../../theme";
-import { useAction, useLoad, useToast } from "../../lib/hooks";
+import { useAction, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { chain, useFieldRefs } from "../../lib/form";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
 import {
-  Alert, Badge, Body, Button, Card, EmptyState, Field, Icon, Input, Loading,
-  Pills, Row, Screen, Sheet, Tile, Toast,
+  Alert, Badge, Body, Button, Card, Divider, EmptyState, Field, Icon, Input, LoadError,
+  Pills, Row, Screen, Sheet, SkeletonList, Tile, Toast,
 } from "../../components/ui";
 
 const BLANK_RESOURCE = {
@@ -38,9 +38,10 @@ export default function OwnerFleet() {
 
   const list = resources.data || [];
   const searchable = list.filter((r) => r.status === "available" && r.lat !== null && r.lat !== undefined);
+  const refresh = useRefresh(resources);
 
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader
         title="Your fleet"
         subtitle={list.length
@@ -48,14 +49,15 @@ export default function OwnerFleet() {
           : "Only listings that are available and located show up in a search."}
       />
 
-      {!!resources.error && <Alert>{resources.error.message}</Alert>}
-      {resources.loading && !resources.data && <Card><Loading label="Loading your fleet…" /></Card>}
+      <LoadError load={resources} />
 
       <Button title="List equipment" trailing onPress={() => setEditing({ ...BLANK_RESOURCE })} />
 
+      {resources.loading && !resources.data && <SkeletonList count={2} label="Loading your fleet" />}
+
       {resources.data && list.length === 0 && (
         <Card>
-          <EmptyState title="Nothing listed yet">
+          <EmptyState title="Nothing listed yet" icon="truck">
             Add a rig, a piece of equipment or a crew. Set its location so contractors nearby can find it.
           </EmptyState>
         </Card>
@@ -66,7 +68,7 @@ export default function OwnerFleet() {
           <Row gap={12} align="flex-start">
             <Tile><Icon name="truck" size={22} /></Tile>
             <View style={{ flex: 1, gap: 2 }}>
-              <Body size={16} weight="700">{r.name}</Body>
+              <Body size={16} weight="700" numberOfLines={1}>{r.name}</Body>
               <Body size={13} muted>
                 {RESOURCE_TYPES.find((t) => t.value === r.resource_type)?.label}
                 {r.vehicle_type ? ` · ${r.vehicle_type}` : ""}
@@ -77,19 +79,19 @@ export default function OwnerFleet() {
 
           {!!r.notes && <Body size={14} muted numberOfLines={2}>{r.notes}</Body>}
 
-          <View style={{ height: 1, backgroundColor: colors.line }} />
+          <Divider />
 
           <Row>
-            <Body size={18} weight="700">{r.hourly_rate ? formatInr(r.hourly_rate) : "—"}</Body>
+            <Body size={18} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{r.hourly_rate ? formatInr(r.hourly_rate) : "—"}</Body>
             <Body size={13} muted> /hr</Body>
             <View style={{ flex: 1 }} />
-            <Button title="Edit" variant="light" size="sm" onPress={() => setEditing(r)} />
+            <Button title="Edit" accessibilityLabel={`Edit ${r.name}`} variant="light" size="sm" onPress={() => setEditing(r)} />
           </Row>
 
           <Row gap={6}>
             <Icon name="pin" size={15} color={colors.muted} />
             {r.lat === null || r.lat === undefined ? (
-              <Body size={13} style={{ color: colors.red }}>No location - not searchable</Body>
+              <Body size={13} weight="600" style={{ color: colors.red }}>No location - not searchable. Edit to set one.</Body>
             ) : (
               <Body size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{formatCoords(r.lat, r.lng)}</Body>
             )}
@@ -126,9 +128,17 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
   );
 
   const refs = useFieldRefs(3); // name, vehicle, hourly rate (notes is multiline: Enter stays a newline)
+  const [showErrors, setShowErrors] = useState(false);
+  const errors = {
+    name: form.name.trim() ? null : "Give the listing a name contractors will recognise.",
+    hourly_rate: form.hourly_rate === "" || (Number.isFinite(Number(form.hourly_rate)) && Number(form.hourly_rate) > 0)
+      ? null
+      : "Enter the rate as a number, or leave it blank.",
+  };
 
   async function save() {
-    if (!form.name.trim()) return;
+    setShowErrors(true);
+    if (errors.name || errors.hourly_rate) return;
     await action.run(async () => {
       const payload = {
         resource_type: form.resource_type,
@@ -156,12 +166,11 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
       onClose={onClose}
       actions={
         <Row gap={10}>
-          <Button title="Cancel" variant="light" style={{ flex: 1 }} onPress={onClose} />
+          <Button title="Cancel" variant="light" style={{ flex: 1 }} disabled={action.busy} onPress={onClose} />
           <Button
             title={action.busy ? "Saving…" : isNew ? "Add listing" : "Save changes"}
             style={{ flex: 1.4 }}
             busy={action.busy}
-            disabled={!form.name}
             onPress={save}
           />
         </Row>
@@ -169,12 +178,13 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
     >
       <Field label="Type">
         <Pills
+          accessibilityLabel="Listing type"
           value={form.resource_type}
           onChange={(value) => setForm({ ...form, resource_type: value })}
           options={RESOURCE_TYPES}
         />
       </Field>
-      <Field label="Name" hint="What a contractor will see">
+      <Field label="Name" hint="What a contractor will see" error={showErrors ? errors.name : undefined}>
         <Input
           value={form.name}
           onChangeText={(v) => setForm({ ...form, name: v })}
@@ -182,7 +192,7 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
           {...chain(refs, 0, save)}
         />
       </Field>
-      <Field label="Vehicle / description">
+      <Field label="Vehicle / description" optional>
         <Input
           value={form.vehicle_type}
           onChangeText={(v) => setForm({ ...form, vehicle_type: v })}
@@ -190,7 +200,7 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
           {...chain(refs, 1, save)}
         />
       </Field>
-      <Field label="Hourly rate (₹)" hint="Optional - can be set later">
+      <Field label="Hourly rate (₹)" optional hint="Can be set later" error={showErrors ? errors.hourly_rate : undefined}>
         <Input
           value={form.hourly_rate}
           keyboardType="number-pad"
@@ -202,13 +212,14 @@ function ResourceSheet({ resource, token, onClose, onSaved }) {
       {!isNew && (
         <Field label="Status" hint="Only 'available' is searchable">
           <Pills
+            accessibilityLabel="Listing status"
             value={form.status}
             onChange={(value) => setForm({ ...form, status: value })}
             options={Object.entries(RESOURCE_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
           />
         </Field>
       )}
-      <Field label="Notes">
+      <Field label="Notes" optional>
         <Input value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} placeholder="e.g. Crew of 4 included" multiline />
       </Field>
 

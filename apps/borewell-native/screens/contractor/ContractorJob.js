@@ -11,10 +11,10 @@ import {
   getLatestQuotationForJob, listBookings, logJobCompletion, rejectQuotation, updateJobStatus,
 } from "../../services/platform";
 import {
-  BOOKING_STATUS_LABELS, JOB_STAGES, STAGE_LABELS, bookingTone, colors,
+  BOOKING_STATUS_LABELS, JOB_STAGES, STAGE_LABELS, bookingTone, capitalise, colors, confidenceTone,
   formatCoords, formatInr, jobTypeLabel, nextStage, shortId, stageIndex, stageTone,
 } from "../../theme";
-import { useAction, useAreaName, useLoad, useToast } from "../../lib/hooks";
+import { useAction, useAreaName, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { chain, useFieldRefs } from "../../lib/form";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
@@ -23,8 +23,9 @@ import DepthGauge from "../../components/DepthGauge";
 import SiteMap from "../../components/SiteMap";
 import { StageRail } from "../../components/StageViews";
 import {
-  Alert, Amount, Badge, Body, Button, Card, Confirm, Eyebrow, Field, Icon, Input,
-  Inset, KeyValue, Loading, Row, Screen, Sheet, Title, Toast,
+  Alert, Amount, Badge, Body, Button, Card, Confirm, EmptyState, Eyebrow, Field, Icon, Input,
+  Inset, KeyValue, LoadError, Loading, ReceiptRow, Row, Screen, Sheet, SkeletonBlock, SkeletonList,
+  Title, Toast, TotalBar,
 } from "../../components/ui";
 
 export default function ContractorJob({ params }) {
@@ -54,6 +55,7 @@ export default function ContractorJob({ params }) {
   );
 
   const area = useAreaName(job.data?.location?.lat, job.data?.location?.lng);
+  const refresh = useRefresh(job, quote, bookings, completion);
   const q = quote.data;
   const jobBookings = (bookings.data || []).filter((b) => b.job_id === jobId);
   // The rig the contractor has on this job right now (accepted, not yet freed).
@@ -112,13 +114,38 @@ export default function ContractorJob({ params }) {
     );
   }
 
-  if (job.loading && !job.data) return <Screen><Card><Loading label="Loading job…" /></Card></Screen>;
-  if (job.error) {
+  if (job.loading && !job.data) {
     return (
       <Screen>
-        <Alert>{job.error.message}</Alert>
-        <Button title="Try again" variant="light" onPress={() => job.reload()} />
-        <Button title="Back" variant="light" onPress={goBack} />
+        <View style={{ gap: 10, paddingTop: 4 }}>
+          <SkeletonBlock width="45%" height={12} />
+          <SkeletonBlock width="65%" height={28} radius={10} />
+        </View>
+        <Card dark>
+          <SkeletonBlock width="30%" height={12} style={{ backgroundColor: colors.chrome3 }} />
+          <SkeletonBlock height={50} radius={25} style={{ backgroundColor: colors.chrome3 }} />
+        </Card>
+        <SkeletonList count={2} label="Loading job" tile={false} />
+      </Screen>
+    );
+  }
+  if (job.error && !job.data) {
+    return (
+      <Screen>
+        <Card>
+          <EmptyState
+            title="Couldn't open this job"
+            icon="info"
+            action={
+              <View style={{ gap: 10, alignSelf: "stretch" }}>
+                <Button title="Try again" busy={job.loading} onPress={() => job.reload()} />
+                <Button title="Back" variant="light" onPress={goBack} />
+              </View>
+            }
+          >
+            {job.error.message}
+          </EmptyState>
+        </Card>
       </Screen>
     );
   }
@@ -135,9 +162,10 @@ export default function ContractorJob({ params }) {
   const readOnly = session.role === "admin";
   const closingOut = completionPending && !readOnly;
   const awaitingDecision = !!q && (q.status === "draft" || q.status === "sent");
+  const pricingMissing = action.error && action.errorCode === "PRICING_RULE_MISSING";
 
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader
         eyebrow={`${shortId(jobId)} · ${jobTypeLabel(job.data.job_type, true)}${area ? ` · ${area.name}` : ""}`}
         title={walkIn && job.data.customer_name ? job.data.customer_name : area ? `${area.name} site` : "Job"}
@@ -145,7 +173,12 @@ export default function ContractorJob({ params }) {
         right={<Badge tone={stageTone(job.data.status)}>{STAGE_LABELS[job.data.status]}</Badge>}
       />
 
-      {!!action.error && <Alert>{action.error}</Alert>}
+      <LoadError load={job} />
+      {!!action.error && !sheet && (
+        <Alert action={pricingMissing ? { label: "Open Setup", onPress: () => navigate("contractor.setup") } : undefined}>
+          {action.error}
+        </Alert>
+      )}
 
       {walkIn && (
         <Card>
@@ -192,7 +225,7 @@ export default function ContractorJob({ params }) {
         ) : (
           <Body muted dark>This job is closed - there is no stage after this one.</Body>
         )}
-        <Button title="See all 14 stages" variant="ghostDark" size="sm" onPress={() => setSheet("stages")} />
+        <Button title={`See all ${JOB_STAGES.length} stages`} variant="ghostDark" size="sm" onPress={() => setSheet("stages")} />
       </Card>
 
       <Card>
@@ -203,9 +236,10 @@ export default function ContractorJob({ params }) {
         </Row>
 
         {quote.loading && !quote.data && <Loading label="Checking for a quotation…" />}
+        <LoadError load={quote} />
 
         {!q && !quote.loading && readOnly && <Body muted size={14}>No quotation has been generated yet.</Body>}
-        {!q && !quote.loading && !readOnly && (
+        {!q && !quote.loading && !quote.error && !readOnly && (
           <>
             <Body muted size={14}>
               No quotation yet. Generating one uses your pricing rules and, inside a pilot area, the local
@@ -215,7 +249,7 @@ export default function ContractorJob({ params }) {
               title={action.busy ? "Generating…" : "Generate quotation"}
               trailing
               busy={action.busy}
-              onPress={handleGenerate}
+              onPress={() => { action.setError(null); handleGenerate(); }}
             />
           </>
         )}
@@ -251,20 +285,16 @@ export default function ContractorJob({ params }) {
 
             <View style={{ gap: 8 }}>
               {q.line_items.map((item, i) => (
-                <ReceiptRow key={`${item.label}-${i}`} label={item.label} amount={item.amount} />
+                <ReceiptRow key={`${item.label}-${i}`} label={item.label} amount={formatInr(item.amount)} />
               ))}
-              <ReceiptRow label={`Subtotal ${formatInr(q.subtotal)} + margin`} amount={q.margin_amount} />
+              <ReceiptRow label={`Subtotal ${formatInr(q.subtotal)} + margin`} amount={formatInr(q.margin_amount)} />
             </View>
 
             {q.minimum_charge_applied && (
               <Alert tone="info">Minimum job charge applied - the calculated total was below your floor.</Alert>
             )}
 
-            <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.chrome, borderRadius: 16, padding: 16 }}>
-              <Body size={15} weight="600" dark>Total estimate</Body>
-              <View style={{ flex: 1 }} />
-              <Amount size={24} color={colors.saffron}>{formatInr(q.total_estimate)}</Amount>
-            </View>
+            <TotalBar amount={formatInr(q.total_estimate)} />
 
             {!readOnly && walkIn && awaitingDecision && (
               <>
@@ -272,10 +302,10 @@ export default function ContractorJob({ params }) {
                   Show {job.data.customer_name || "the customer"} this price. Record their answer once they have
                   told you - the quotation is then marked as decided by you on their behalf.
                 </Alert>
-                <Row gap={10}>
-                  <Button title="Customer declined" variant="light" size="sm" style={{ flex: 1 }} onPress={() => setSheet("quote-reject")} />
-                  <Button title="Customer agreed" variant="saffron" size="sm" style={{ flex: 1 }} onPress={() => setSheet("quote-approve")} />
-                </Row>
+                <View style={{ gap: 10 }}>
+                  <Button title="Customer agreed" variant="saffron" onPress={() => { action.setError(null); setSheet("quote-approve"); }} />
+                  <Button title="Customer declined" variant="light" onPress={() => { action.setError(null); setSheet("quote-reject"); }} />
+                </View>
               </>
             )}
             {walkIn && q.status === "approved" && q.decided_by && (
@@ -336,6 +366,7 @@ export default function ContractorJob({ params }) {
           and would otherwise see a false "no rig requested". */}
       {!readOnly && (
       <Card dark>
+        {!!bookings.error && <LoadError load={bookings} />}
         <Row>
           <Title size={20} dark>Rig booking</Title>
           <View style={{ flex: 1 }} />
@@ -391,6 +422,7 @@ export default function ContractorJob({ params }) {
         body={q ? `You are approving ${formatInr(q.total_estimate)} for ${job.data.customer_name || "the customer"}, who has told you they agree. This cannot be undone.` : ""}
         confirmLabel="Yes, they agreed"
         busy={action.busy}
+        error={action.error}
         onConfirm={() => handleDecide(true)}
         onClose={() => setSheet(null)}
       />
@@ -399,7 +431,9 @@ export default function ContractorJob({ params }) {
         title="Customer declined this price?"
         body="The quotation will be closed. You can send a revised version afterwards."
         confirmLabel="Yes, declined"
+        tone="danger"
         busy={action.busy}
+        error={action.error}
         onConfirm={() => handleDecide(false)}
         onClose={() => setSheet(null)}
       />
@@ -442,32 +476,27 @@ export default function ContractorJob({ params }) {
   );
 }
 
-function ReceiptRow({ label, amount }) {
-  return (
-    <Row>
-      <Body size={14} style={{ flexShrink: 1 }}>{label}</Body>
-      <View style={{ flex: 1, height: 1, marginHorizontal: 8, backgroundColor: colors.line }} />
-      <Body size={14} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{formatInr(amount)}</Body>
-    </Row>
-  );
-}
-
 function CompletionCard({ jobId, quote, onDone }) {
   const { session } = useSession();
   const action = useAction();
   const [depth, setDepth] = useState("");
   const [cost, setCost] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   const refs = useFieldRefs(2); // depth, cost
 
-  const valid = Number.isFinite(Number(depth)) && Number(depth) > 0
-    && Number.isFinite(Number(cost)) && Number(cost) > 0;
+  const errors = {
+    depth: positiveNumberError(depth, "Enter the depth drilled, in feet."),
+    cost: positiveNumberError(cost, "Enter the final cost, in rupees."),
+  };
+  const valid = !errors.depth && !errors.cost;
 
   const overage = quote && Number(depth) > Number(quote.estimated_depth_range.max_ft)
     ? Number(depth) - Number(quote.estimated_depth_range.max_ft)
     : 0;
 
   function review() {
+    setShowErrors(true);
     if (!valid) return;
     action.setError(null);
     setConfirming(true);
@@ -490,10 +519,10 @@ function CompletionCard({ jobId, quote, onDone }) {
       <Body size={14} muted>
         Recorded once and never editable afterwards - variance against the approved quotation is computed at write time.
       </Body>
-      <Field label="Actual depth drilled (ft)">
+      <Field label="Actual depth drilled (ft)" error={showErrors ? errors.depth : undefined}>
         <Input value={depth} onChangeText={setDepth} keyboardType="number-pad" placeholder="e.g. 468" {...chain(refs, 0, review)} />
       </Field>
-      <Field label="Actual cost (₹)">
+      <Field label="Actual cost (₹)" error={showErrors ? errors.cost : undefined}>
         <Input value={cost} onChangeText={setCost} keyboardType="decimal-pad" placeholder="e.g. 99500" {...chain(refs, 1, review)} />
       </Field>
       {overage > 0 && quote?.depth_overage_rate_per_ft && (
@@ -501,8 +530,7 @@ function CompletionCard({ jobId, quote, onDone }) {
           {overage} ft beyond the quoted range - an overage charge at {formatInr(quote.depth_overage_rate_per_ft)}/ft is added automatically.
         </Alert>
       )}
-      {!!action.error && <Alert>{action.error}</Alert>}
-      <Button title="Mark complete" disabled={!valid} onPress={review} />
+      <Button title="Review and mark complete" onPress={review} />
       <Confirm
         visible={confirming}
         title="Mark this job complete?"
@@ -523,10 +551,18 @@ function EditQuoteSheet({ visible, quote, onClose, onSaved }) {
   const [items, setItems] = useState(() => quote.line_items.map((i) => ({ ...i, amount: String(i.amount) })));
   const refs = useFieldRefs(items.length);
 
+  const [showErrors, setShowErrors] = useState(false);
   const subtotal = items.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
   const total = subtotal + Number(quote.margin_amount || 0);
+  const itemErrors = items.map((i) => (
+    String(i.amount).trim() === "" || !Number.isFinite(Number(i.amount)) || Number(i.amount) < 0
+      ? "Enter an amount of 0 or more."
+      : null
+  ));
 
   async function save() {
+    setShowErrors(true);
+    if (itemErrors.some(Boolean)) return;
     await action.run(async () => {
       await editQuotation(QUOTATION_URL, session.token, quote.quotation_id, {
         lineItems: items.map((i) => ({ label: i.label, amount: Number(i.amount) })),
@@ -552,7 +588,7 @@ function EditQuoteSheet({ visible, quote, onClose, onSaved }) {
         The original version is never changed - the customer sees this as a new version of the same quote.
       </Body>
       {items.map((item, i) => (
-        <Field key={`${item.label}-${i}`} label={item.label}>
+        <Field key={`${item.label}-${i}`} label={`${item.label} (₹)`} error={showErrors ? itemErrors[i] : undefined}>
           <Input
             value={item.amount}
             keyboardType="decimal-pad"
@@ -582,10 +618,8 @@ function quoteLabel(status) {
   return { approved: "Approved", rejected: "Changes requested", draft: "Awaiting approval", sent: "Awaiting approval" }[status] || status;
 }
 
-function confidenceTone(confidence) {
-  return { high: "green", medium: "saffron", low: "red" }[confidence] || "neutral";
-}
-
-function capitalise(text) {
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+/** Null when the text is a number above zero, otherwise the message. */
+function positiveNumberError(text, message) {
+  const n = Number(text);
+  return String(text).trim() !== "" && Number.isFinite(n) && n > 0 ? null : message;
 }

@@ -14,13 +14,13 @@ import {
   PHASES, STAGE_LABELS, colors, formatInr, formatRelative, jobTypeLabel,
   phaseOf, shortId, stageTone,
 } from "../../theme";
-import { useAreaName, useLoad } from "../../lib/hooks";
+import { useAreaName, useLoad, useRefresh } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import {
-  Alert, Amount, Badge, Body, Button, Card, EmptyState, Eyebrow, Icon, JobTypeIcon,
-  Loading, Pills, Row, Screen, Tile,
+  Amount, Badge, Body, Button, Card, EmptyState, Eyebrow, Icon, JobTypeIcon, LoadError,
+  Pills, Row, Screen, SkeletonList, StatTile, Tile,
 } from "../../components/ui";
 
 export default function ContractorBoard() {
@@ -62,19 +62,27 @@ export default function ContractorBoard() {
   const pendingBookings = (bookings.data || []).filter((b) => b.status === "pending").length;
 
   const filtered = phase === "all" ? list : list.filter((j) => phaseOf(j.status).key === phase);
+  const refresh = useRefresh(jobs, bookings, quotes);
 
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader
         title={greeting(session.email)}
         subtitle={`${list.length} jobs on your board · ${pendingBookings} rig ${pendingBookings === 1 ? "request" : "requests"} awaiting an owner`}
       />
 
-      {!!jobs.error && <Alert>{jobs.error.message}</Alert>}
+      <LoadError load={jobs} />
+      <LoadError load={bookings} />
 
       <Button title="New walk-in job" variant="saffron" trailing onPress={() => navigate("contractor.walkin")} />
 
-      <Card dark>
+      {/* The arrow promises a destination: it filters the board to the quoted jobs. */}
+      <Card
+        dark
+        onPress={() => setPhase("quoted")}
+        accessibilityLabel={`Awaiting customer approval: ${formatInr(awaiting.toFixed(2))}, ${quotedJobs.length} ${quotedJobs.length === 1 ? "quote" : "quotes"}`}
+        accessibilityHint="Shows the quoted jobs"
+      >
         <Row>
           <Eyebrow dark>Awaiting customer approval</Eyebrow>
           <View style={{ flex: 1 }} />
@@ -87,12 +95,13 @@ export default function ContractorBoard() {
       </Card>
 
       <Row gap={10}>
-        <Kpi label="Leads" value={counts.leads ?? 0} sub="to estimate" icon="inbox" />
-        <Kpi label="Drilling" value={drilling} sub="rigs on site" icon="truck" />
-        <Kpi label="Closing" value={counts.closing ?? 0} sub="completion" icon="board" />
+        <StatTile label="Leads" value={counts.leads ?? 0} sub="to estimate" icon="inbox" onPress={() => setPhase("leads")} />
+        <StatTile label="Drilling" value={drilling} sub="rigs on site" icon="truck" onPress={() => setPhase("drilling")} />
+        <StatTile label="Closing" value={counts.closing ?? 0} sub="to complete" icon="board" onPress={() => setPhase("closing")} />
       </Row>
 
       <Pills
+        accessibilityLabel="Filter jobs by phase"
         value={phase}
         onChange={setPhase}
         options={[
@@ -101,14 +110,18 @@ export default function ContractorBoard() {
         ]}
       />
 
-      {jobs.loading && !jobs.data && <Card><Loading label="Loading jobs…" /></Card>}
+      {jobs.loading && !jobs.data && <SkeletonList count={3} label="Loading jobs" />}
 
       {jobs.data && filtered.length === 0 && (
         <Card>
-          <EmptyState title="Nothing here yet">
+          <EmptyState
+            title={phase === "all" ? "Nothing here yet" : `No jobs in ${PHASES.find((p) => p.key === phase)?.label.toLowerCase()}`}
+            icon="board"
+            action={phase !== "all" ? <Button title="Show all jobs" variant="light" size="sm" onPress={() => setPhase("all")} /> : undefined}
+          >
             {phase === "all"
               ? "When a customer submits a request it lands here as a new lead - or open a walk-in job for someone with you."
-              : "No jobs in this phase right now."}
+              : "Jobs move into this phase as you advance them."}
           </EmptyState>
         </Card>
       )}
@@ -125,35 +138,25 @@ export default function ContractorBoard() {
   );
 }
 
-function Kpi({ label, value, sub, icon }) {
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.surface, borderRadius: 20, padding: 14, gap: 8 }}>
-      <Row>
-        <Body size={11} muted numberOfLines={1} style={{ flex: 1 }}>{label}</Body>
-        <Icon name={icon} size={15} color={colors.muted} />
-      </Row>
-      <Amount size={24}>{value}</Amount>
-      <Body size={11} muted numberOfLines={1}>{sub}</Body>
-    </View>
-  );
-}
-
 function JobCard({ job, quote, onPress }) {
   const area = useAreaName(job.location?.lat, job.location?.lng);
+  const name = job.walk_in && job.customer_name ? job.customer_name : area ? area.name : jobTypeLabel(job.job_type, true);
   return (
-    <Card onPress={onPress}>
+    <Card
+      onPress={onPress}
+      accessibilityLabel={`${name}, ${jobTypeLabel(job.job_type, true)}, ${STAGE_LABELS[job.status]}${quote ? `, ${formatInr(quote.total_estimate)}` : ""}`}
+      accessibilityHint="Opens the job"
+    >
       <Row gap={12} align="flex-start">
         <Tile><JobTypeIcon jobType={job.job_type} /></Tile>
         <View style={{ flex: 1, gap: 2 }}>
-          <Body size={16} weight="700">
-            {job.walk_in && job.customer_name ? job.customer_name : area ? area.name : jobTypeLabel(job.job_type, true)}
-          </Body>
+          <Body size={16} weight="700" numberOfLines={1}>{name}</Body>
           <Body size={12} muted style={{ fontVariant: ["tabular-nums"] }}>
             {shortId(job.job_id)} · {jobTypeLabel(job.job_type, true)}{job.walk_in && area ? ` · ${area.name}` : ""}
           </Body>
         </View>
         <View style={{ alignItems: "flex-end", gap: 6 }}>
-          <Body size={15} weight="700">{quote ? formatInr(quote.total_estimate) : "—"}</Body>
+          <Body size={15} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{quote ? formatInr(quote.total_estimate) : "—"}</Body>
           <Body size={11} muted>{formatRelative(job.created_at)}</Body>
         </View>
       </Row>

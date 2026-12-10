@@ -5,11 +5,11 @@
  * same thing is a sticky pill nav.
  */
 import { Platform, Pressable, StatusBar, Text, View } from "react-native";
-import { colors } from "../theme";
+import { colors, layout } from "../theme";
 import { useNav } from "../lib/nav";
 import { useSession } from "../lib/session";
 import { DEMO_MODE } from "../services/platform";
-import { Body, Eyebrow, Icon, IconButton, Logo, Title } from "./ui";
+import { Body, Eyebrow, Icon, IconButton, Logo, Title, focusRing, shadow } from "./ui";
 
 // There is no safe-area library here (react-native-safe-area-context is a
 // native module - see lib/nav.js for the same call), so the notch is
@@ -22,24 +22,25 @@ export function TopBar({ title, onSignOut }) {
   const { session } = useSession();
 
   return (
+    <View style={{ paddingTop: TOP_INSET, paddingBottom: 10, backgroundColor: colors.ground, borderBottomWidth: 1, borderBottomColor: colors.lineSoft }}>
     <View
       style={{
-        paddingTop: TOP_INSET,
         paddingHorizontal: 20,
-        paddingBottom: 10,
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        backgroundColor: colors.ground,
+        width: "100%",
+        maxWidth: layout.content,
+        alignSelf: "center",
       }}
     >
       {depth > 1 ? (
-        <IconButton name="chevronLeft" onPress={goBack} size={40} />
+        <IconButton name="chevronLeft" label="Back" onPress={goBack} size={40} />
       ) : (
-        <Logo size={34} />
+        <View accessible accessibilityLabel="Borewell"><Logo size={34} /></View>
       )}
       <View style={{ flex: 1, minWidth: 0, paddingRight: 4 }}>
-        <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "800", letterSpacing: -0.4, color: colors.ink }}>
+        <Text accessibilityRole="header" numberOfLines={1} style={{ fontSize: 17, fontWeight: "800", letterSpacing: -0.4, color: colors.ink }}>
           {title}
         </Text>
         {!!session && (
@@ -49,11 +50,16 @@ export function TopBar({ title, onSignOut }) {
         )}
       </View>
       {DEMO_MODE && (
-        <View style={{ backgroundColor: colors.saffron, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }}>
+        <View
+          accessible
+          accessibilityLabel="Demo mode"
+          style={{ backgroundColor: colors.saffron, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }}
+        >
           <Text style={{ fontSize: 10, fontWeight: "800", letterSpacing: 0.8, color: colors.chrome }}>DEMO</Text>
         </View>
       )}
-      {onSignOut && <IconButton name="logout" onPress={onSignOut} size={40} />}
+      {onSignOut && <IconButton name="logout" label="Sign out" onPress={onSignOut} size={40} />}
+    </View>
     </View>
   );
 }
@@ -61,13 +67,13 @@ export function TopBar({ title, onSignOut }) {
 /** The heading block at the top of a screen's scroll area. */
 export function PageHeader({ eyebrow, title, subtitle, right }) {
   return (
-    <View style={{ gap: 6, paddingTop: 4, paddingBottom: 2 }}>
+    <View style={{ gap: 6, paddingTop: 4, paddingBottom: 4 }}>
       {!!eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Title size={28}>{title}</Title>
         </View>
-        {right}
+        {!!right && <View style={{ paddingTop: 6 }}>{right}</View>}
       </View>
       {!!subtitle && <Body muted>{subtitle}</Body>}
     </View>
@@ -76,64 +82,77 @@ export function PageHeader({ eyebrow, title, subtitle, right }) {
 
 export function TabBar({ tabs, current, onSelect }) {
   return (
-    <View
-      style={{
-        position: "absolute",
-        left: 14,
-        right: 14,
-        bottom: BOTTOM_INSET,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: colors.chrome,
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: 8,
-      }}
-    >
-      {tabs.map((tab) => {
-        const active = tab.route === current;
-        return (
-          <Pressable
-            key={tab.route}
-            onPress={() => onSelect(tab)}
-            style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3, height: 48 }}
-          >
-            <View
-              style={{
-                width: 38,
-                height: 30,
-                borderRadius: 15,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: active ? colors.saffron : "transparent",
-              }}
+    // Full-width, transparent frame so the pill can sit centred and capped on
+    // a tablet or desktop instead of stretching edge to edge.
+    <View style={{ pointerEvents: "box-none", position: "absolute", left: 0, right: 0, bottom: BOTTOM_INSET, alignItems: "center", paddingHorizontal: 14 }}>
+      <View
+        accessibilityRole="tablist"
+        style={[
+          {
+            width: "100%",
+            maxWidth: layout.tabBar,
+            height: 64,
+            borderRadius: 32,
+            backgroundColor: colors.chrome,
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: 8,
+          },
+          shadow.pop,
+        ]}
+      >
+        {tabs.map((tab) => {
+          const active = tab.route === current;
+          const fg = active ? colors.chrome : colors.onChromeMuted;
+          return (
+            <Pressable
+              key={tab.route}
+              onPress={() => onSelect(tab)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={tab.badge > 0 ? `${tab.label}, ${tab.badge} new` : tab.label}
+              style={({ pressed, focused }) => [
+                { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, height: 56, borderRadius: 24, opacity: pressed ? 0.7 : 1, cursor: "pointer" },
+                focusRing(focused),
+              ]}
             >
-              <Icon name={tab.icon} size={19} color={active ? colors.chrome : "#8D9299"} />
-              {tab.badge > 0 && (
-                <View
-                  style={{
-                    position: "absolute",
-                    top: 1,
-                    right: 4,
-                    minWidth: 14,
-                    height: 14,
-                    borderRadius: 7,
-                    paddingHorizontal: 3,
-                    backgroundColor: active ? colors.chrome : colors.saffron,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ fontSize: 9, fontWeight: "800", color: active ? colors.saffron : colors.chrome }}>
-                    {tab.badge > 9 ? "9+" : tab.badge}
-                  </Text>
-                </View>
-              )}
-            </View>
-            <Text style={{ fontSize: 10.5, fontWeight: "700", color: active ? "#fff" : "#8D9299" }}>{tab.label}</Text>
-          </Pressable>
-        );
-      })}
+              <View
+                style={{
+                  width: 40,
+                  height: 30,
+                  borderRadius: 15,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: active ? colors.saffron : "transparent",
+                }}
+              >
+                <Icon name={tab.icon} size={19} color={fg} />
+                {tab.badge > 0 && (
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 1,
+                      right: 4,
+                      minWidth: 14,
+                      height: 14,
+                      borderRadius: 7,
+                      paddingHorizontal: 3,
+                      backgroundColor: active ? colors.chrome : colors.saffron,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text style={{ fontSize: 9, fontWeight: "800", color: active ? colors.saffron : colors.chrome }}>
+                      {tab.badge > 9 ? "9+" : tab.badge}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "700", color: active ? "#fff" : colors.onChromeMuted }}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

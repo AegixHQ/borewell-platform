@@ -6,11 +6,11 @@
  * role picker to the sign-in side.
  */
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { googleLogin, login, registerAccount } from "../services/auth";
 import { DEMO_MODE, PLATFORM_SPINE_URL } from "../services/platform";
 import { DEMO_ACCOUNTS } from "../services/demo";
-import { colors } from "../theme";
+import { colors, layout } from "../theme";
 import { useAction } from "../lib/hooks";
 import {
   assertValid, chain, emailError, normaliseEmail, passwordError, phoneError, useFieldRefs,
@@ -36,6 +36,7 @@ export default function AuthScreen() {
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("customer");
   const [notice, setNotice] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const registering = mode === "register";
   const refs = useFieldRefs(3); // email, phone, password
@@ -88,10 +89,12 @@ export default function AuthScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.chrome }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={{ paddingTop: TOP_INSET, paddingHorizontal: 22, paddingBottom: 26, gap: 14 }}>
+        {/* Both halves cap at the sheet width so a tablet or desktop browser
+            gets a centred sign-in rather than a 1,300 px-wide form. */}
+        <View style={{ paddingTop: TOP_INSET, paddingHorizontal: 22, paddingBottom: 26, gap: 14, width: "100%", maxWidth: layout.sheet, alignSelf: "center" }}>
           <Row gap={10}>
             <Logo size={36} />
-            <Text style={{ color: "#fff", fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>borewell</Text>
+            <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>borewell</Text>
           </Row>
           <Row gap={16} align="flex-start">
             <View style={{ flex: 1, gap: 8 }}>
@@ -100,7 +103,9 @@ export default function AuthScreen() {
                 Location-based quotes, nearby rigs and live drilling updates for Madurai district.
               </Body>
             </View>
-            <DepthGauge min={380} max={520} water={440} height={150} width={74} dark labels={false} />
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <DepthGauge min={380} max={520} water={440} height={150} width={74} dark labels={false} />
+            </View>
           </Row>
         </View>
 
@@ -112,10 +117,11 @@ export default function AuthScreen() {
             borderTopRightRadius: 30,
             padding: 22,
             paddingBottom: 40,
-            gap: 16,
           }}
         >
+          <View style={{ width: "100%", maxWidth: layout.sheet, alignSelf: "center", gap: 16 }}>
           <Pills
+            accessibilityLabel="Sign in or create an account"
             value={mode}
             onChange={setMode}
             options={[{ value: "login", label: "Sign in" }, { value: "register", label: "Create account" }]}
@@ -124,6 +130,7 @@ export default function AuthScreen() {
           {registering && (
             <Field label="I am joining as" error={fieldErrors.role}>
               <Pills
+                accessibilityLabel="I am joining as"
                 value={role}
                 onChange={(value) => {
                   setRole(value);
@@ -149,7 +156,7 @@ export default function AuthScreen() {
           </Field>
 
           {registering && (
-            <Field label="Phone" hint="Optional" error={fieldErrors.phone}>
+            <Field label="Phone" optional error={fieldErrors.phone}>
               <Input
                 value={phone}
                 onChangeText={(value) => { setPhone(value); clearFieldError("phone"); }}
@@ -161,15 +168,32 @@ export default function AuthScreen() {
           )}
 
           <Field label="Password" hint={registering ? "At least 8 characters" : undefined} error={fieldErrors.password}>
-            <Input
-              value={password}
-              onChangeText={(value) => { setPassword(value); clearFieldError("password"); }}
-              placeholder="••••••••"
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType={registering ? "newPassword" : "password"}
-              {...chain(order, order.length - 1, submit)}
-            />
+            <View>
+              <Input
+                value={password}
+                onChangeText={(value) => { setPassword(value); clearFieldError("password"); }}
+                placeholder="••••••••"
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType={registering ? "newPassword" : "password"}
+                autoComplete={registering ? "new-password" : "current-password"}
+                style={{ paddingRight: 72 }}
+                {...chain(order, order.length - 1, submit)}
+              />
+              <Pressable
+                onPress={() => setShowPassword((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                hitSlop={8}
+                style={({ pressed }) => ({
+                  position: "absolute", right: 6, top: 6, height: 40, paddingHorizontal: 12,
+                  borderRadius: 999, justifyContent: "center", opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.ink2 }}>{showPassword ? "Hide" : "Show"}</Text>
+              </Pressable>
+            </View>
           </Field>
 
           {!!error && <Alert>{error}</Alert>}
@@ -203,6 +227,7 @@ export default function AuthScreen() {
             <Card style={{ gap: 10 }}>
               <Body size={13} weight="700">Demo mode — pick an account (any password)</Body>
               <Pills
+                accessibilityLabel="Demo accounts"
                 value={email}
                 onChange={(value) => { setEmail(value); setPassword("demo1234"); }}
                 options={DEMO_ACCOUNTS.map((a) => ({ value: a.email, label: a.label }))}
@@ -212,6 +237,7 @@ export default function AuthScreen() {
               </Body>
             </Card>
           )}
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -7,49 +7,57 @@ import { PLATFORM_SPINE_URL, listMyJobs } from "../../services/platform";
 import {
   STAGE_LABELS, colors, customerStepIndex, formatRelative, jobTypeLabel, shortId, stageTone,
 } from "../../theme";
-import { useAreaName, useLoad } from "../../lib/hooks";
+import { useAreaName, useLoad, useRefresh } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import { CustomerSteps } from "../../components/StageViews";
 import {
-  Alert, Badge, Body, Button, Card, EmptyState, Icon, JobTypeIcon, Loading, Row, Screen, Tile, Title,
+  Alert, Badge, Body, Button, Card, EmptyState, Icon, JobTypeIcon, LoadError, Row, Screen, SectionTitle,
+  SkeletonList, Tile,
 } from "../../components/ui";
 
 export default function CustomerHome() {
   const { session } = useSession();
   const { navigate } = useNav();
   const jobs = useLoad(() => listMyJobs(PLATFORM_SPINE_URL, session.token), [session.token], { pollMs: 30000 });
+  const refresh = useRefresh(jobs);
 
   const all = jobs.data || [];
   const active = all.filter((j) => j.status !== "service_history");
   const past = all.filter((j) => j.status === "service_history");
 
+  const quoteReady = active.filter((j) => customerStepIndex(j.status) === 1).length;
+
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader
         title="Your borewells"
-        subtitle="Track a request, review your quote and pay - all in one place."
+        subtitle={quoteReady
+          ? `${quoteReady} ${quoteReady === 1 ? "quote is" : "quotes are"} ready for you to review.`
+          : "Track a request, review your quote and follow the drilling - all in one place."}
       />
 
-      {!!jobs.error && <Alert>{jobs.error.message}</Alert>}
-      {jobs.loading && !jobs.data && <Card><Loading label="Loading your jobs…" /></Card>}
+      <LoadError load={jobs} />
 
       <Button title="Request a borewell" trailing onPress={() => navigate("customer.new")} />
 
+      {jobs.loading && !jobs.data && <SkeletonList count={2} label="Loading your jobs" />}
+
       {jobs.data && all.length === 0 && (
         <Card>
-          <EmptyState title="No borewell requests yet">
+          <EmptyState title="No borewell requests yet" icon="drop">
             Pin your site on the map and a contractor will send you a quote with the expected depth range.
           </EmptyState>
         </Card>
       )}
 
+      {active.length > 0 && past.length > 0 && <SectionTitle count={active.length}>In progress</SectionTitle>}
       {active.map((job) => <JobCard key={job.job_id} job={job} onPress={() => navigate("customer.job", { jobId: job.job_id })} />)}
 
       {past.length > 0 && (
         <>
-          <Title size={18} style={{ marginTop: 8 }}>Completed</Title>
+          <SectionTitle count={past.length}>Completed</SectionTitle>
           {past.map((job) => <JobCard key={job.job_id} job={job} onPress={() => navigate("customer.job", { jobId: job.job_id })} />)}
         </>
       )}
@@ -62,14 +70,18 @@ function JobCard({ job, onPress }) {
   const step = customerStepIndex(job.status);
 
   return (
-    <Card onPress={onPress}>
+    <Card
+      onPress={onPress}
+      accessibilityLabel={`${jobTypeLabel(job.job_type, true)} borewell, ${area ? area.name : "location pinned"}, ${STAGE_LABELS[job.status]}`}
+      accessibilityHint="Opens the job"
+    >
       <Row gap={12} align="flex-start">
         <Tile>
           <JobTypeIcon jobType={job.job_type} />
         </Tile>
         <View style={{ flex: 1, gap: 2 }}>
           <Body size={16} weight="700">{jobTypeLabel(job.job_type, true)} borewell</Body>
-          <Body size={13} muted>{area ? `${area.name}, ${area.district}` : "Location pinned"}</Body>
+          <Body size={13} muted numberOfLines={1}>{area ? `${area.name}, ${area.district}` : "Location pinned"}</Body>
         </View>
         <Badge tone={stageTone(job.status)}>{STAGE_LABELS[job.status]}</Badge>
       </Row>

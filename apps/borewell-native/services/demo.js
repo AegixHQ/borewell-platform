@@ -99,6 +99,9 @@ const users = [
   { id: uuid("22222222-2222-4222-8222-222222222222"), email: "senthil@demo.in", role: "contractor", created_at: iso(now - 29 * DAY) },
   { id: uuid("33333333-3333-4333-8333-333333333333"), email: "murugan@demo.in", role: "resource_owner", created_at: iso(now - 28 * DAY) },
   { id: uuid("55555555-5555-4555-8555-555555555555"), email: "admin@demo.in", role: "admin", created_at: iso(now - 40 * DAY) },
+  // A public contractor sign-up waiting for review, so the admin's
+  // applications list has something to approve or reject.
+  { id: uuid("66666666-6666-4666-8666-666666666666"), email: "ravi.borewells@demo.in", role: "contractor", phone: "9876543210", status: "pending", created_at: iso(now - 2 * DAY) },
 ];
 const [CUSTOMER, CONTRACTOR, OWNER] = users;
 const OTHER_OWNER = uuid("44444444-4444-4444-8444-444444444444");
@@ -339,6 +342,10 @@ function userFrom(headers) {
 
 // ---------------------------------------------------------------- routes
 
+function summary(u) {
+  return { user_id: u.id, email: u.email, phone: u.phone || null, role: u.role, status: u.status || "active", created_at: u.created_at || null };
+}
+
 async function handle(method, path, body, headers) {
   const me = userFrom(headers);
   const seg = path.split("/").filter(Boolean); // ["v1", "jobs", ":id", ...]
@@ -366,8 +373,21 @@ async function handle(method, path, body, headers) {
       const role = new URLSearchParams(path.split("?")[1] || "").get("role");
       const list = users
         .filter((u) => !role || u.role === role)
-        .map((u) => ({ user_id: u.id, email: u.email, phone: u.phone || null, role: u.role, created_at: u.created_at || null }));
+        .map(summary);
       return ok(list.sort((a, b) => (String(a.created_at) < String(b.created_at) ? 1 : -1)));
+    }
+    if (path === "/v1/admin/contractor-applications" && method === "GET") {
+      const pending = users.filter((u) => u.role === "contractor" && u.status === "pending").map(summary);
+      return ok(pending.sort((a, b) => (String(a.created_at) < String(b.created_at) ? -1 : 1)));
+    }
+    if (seg[2] === "contractor-applications" && seg[3] && method === "POST" && ["approve", "reject"].includes(seg[4])) {
+      const applicant = users.find((u) => u.id === seg[3]);
+      // Same as platform-spine: anything not pending is a 404.
+      if (!applicant || applicant.role !== "contractor" || applicant.status !== "pending") {
+        return fail(404, "APPLICATION_NOT_FOUND", "No pending contractor application with this ID.");
+      }
+      applicant.status = seg[4] === "approve" ? "active" : "rejected";
+      return ok(summary(applicant));
     }
     if (path === "/v1/admin/contractors" && method === "POST") {
       const email = String(body.email || "").trim().toLowerCase();

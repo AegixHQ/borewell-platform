@@ -11,10 +11,10 @@ import {
   getLatestQuotationForJob, rejectQuotation,
 } from "../../services/platform";
 import {
-  STAGE_LABELS, colors, customerStepIndex, formatCoords, formatInr, jobTypeLabel,
+  STAGE_LABELS, capitalise, colors, confidenceTone, customerStepIndex, formatCoords, formatInr, jobTypeLabel,
   shortId, stageTone,
 } from "../../theme";
-import { useAction, useAreaName, useLoad, useToast } from "../../lib/hooks";
+import { useAction, useAreaName, useLoad, useRefresh, useToast } from "../../lib/hooks";
 import { useNav } from "../../lib/nav";
 import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
@@ -22,8 +22,8 @@ import DepthGauge from "../../components/DepthGauge";
 import SiteMap from "../../components/SiteMap";
 import { CustomerSteps } from "../../components/StageViews";
 import {
-  Alert, Amount, Badge, Body, Button, Card, Confirm, Eyebrow, Icon, Inset,
-  KeyValue, Loading, Row, Screen, Title, Toast,
+  Alert, Amount, Badge, Body, Button, Card, Confirm, EmptyState, Eyebrow, Icon, Inset,
+  KeyValue, LoadError, ReceiptRow, Row, Screen, SkeletonBlock, SkeletonList, Title, Toast, TotalBar,
 } from "../../components/ui";
 
 export default function CustomerJob({ params }) {
@@ -53,6 +53,7 @@ export default function CustomerJob({ params }) {
   );
 
   const area = useAreaName(job.data?.location?.lat, job.data?.location?.lng);
+  const refresh = useRefresh(job, quote, completion);
   const q = quote.data;
 
   async function handleApprove() {
@@ -73,13 +74,24 @@ export default function CustomerJob({ params }) {
     });
   }
 
-  if (job.loading && !job.data) return <Screen><Card><Loading label="Loading your job…" /></Card></Screen>;
-  if (job.error) {
+  if (job.loading && !job.data) return <JobSkeleton />;
+  if (job.error && !job.data) {
     return (
       <Screen>
-        <Alert>{job.error.message}</Alert>
-        <Button title="Try again" variant="light" onPress={() => job.reload()} />
-        <Button title="Back" variant="light" onPress={goBack} />
+        <Card>
+          <EmptyState
+            title="Couldn't open this job"
+            icon="info"
+            action={
+              <View style={{ gap: 10, alignSelf: "stretch" }}>
+                <Button title="Try again" busy={job.loading} onPress={() => job.reload()} />
+                <Button title="Back to your borewells" variant="light" onPress={goBack} />
+              </View>
+            }
+          >
+            {job.error.message}
+          </EmptyState>
+        </Card>
       </Screen>
     );
   }
@@ -89,7 +101,7 @@ export default function CustomerJob({ params }) {
   const rejected = q?.status === "rejected";
 
   return (
-    <Screen>
+    <Screen {...refresh}>
       <PageHeader
         eyebrow={`${shortId(jobId)} · ${jobTypeLabel(job.data.job_type, true)}`}
         title={area ? `${area.name} borewell` : "Your borewell"}
@@ -103,10 +115,17 @@ export default function CustomerJob({ params }) {
         <CustomerSteps status={job.data.status} dark />
       </Card>
 
-      {!!quote.error && <Alert>{quote.error.message}</Alert>}
-      {!!action.error && <Alert>{action.error}</Alert>}
+      <LoadError load={job} />
+      <LoadError load={quote} />
 
-      {!q && !quote.loading && (
+      {!q && quote.loading && (
+        <Card>
+          <SkeletonBlock width="45%" height={18} />
+          <SkeletonBlock height={80} radius={16} />
+        </Card>
+      )}
+
+      {!q && !quote.loading && !quote.error && (
         <Card>
           <Row gap={12}>
             <Icon name="clock" size={22} />
@@ -157,30 +176,22 @@ export default function CustomerJob({ params }) {
 
           <View style={{ gap: 8 }}>
             {q.line_items.map((item, i) => (
-              <ReceiptRow key={`${item.label}-${i}`} label={item.label} amount={item.amount} />
+              <ReceiptRow key={`${item.label}-${i}`} label={item.label} amount={formatInr(item.amount)} />
             ))}
-            <ReceiptRow label="Service charge" amount={q.margin_amount} />
+            <ReceiptRow label="Service charge" amount={formatInr(q.margin_amount)} />
           </View>
 
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: colors.chrome,
-              borderRadius: 16,
-              padding: 16,
-            }}
-          >
-            <Body size={15} weight="600" dark>Total estimate</Body>
-            <View style={{ flex: 1 }} />
-            <Amount size={24} color={colors.saffron}>{formatInr(q.total_estimate)}</Amount>
-          </View>
+          <TotalBar amount={formatInr(q.total_estimate)} />
 
           {!approved && !rejected && (
-            <Row gap={10}>
-              <Button title="Ask for changes" variant="light" size="sm" style={{ flex: 1 }} onPress={() => setConfirm("reject")} />
-              <Button title="Approve" variant="saffron" size="sm" style={{ flex: 1 }} onPress={() => setConfirm("approve")} />
-            </Row>
+            <>
+              <Body size={13} muted>Review the depth range and the cost breakdown, then approve or ask your contractor for a revised quote.</Body>
+              {/* Stacked, primary first: side by side, "Ask for changes" truncates on a phone. */}
+              <View style={{ gap: 10 }}>
+                <Button title="Approve quotation" variant="saffron" onPress={() => { action.setError(null); setConfirm("approve"); }} />
+                <Button title="Ask for changes" variant="light" onPress={() => { action.setError(null); setConfirm("reject"); }} />
+              </View>
+            </>
           )}
 
           {rejected && (
@@ -226,9 +237,10 @@ export default function CustomerJob({ params }) {
       <Confirm
         visible={confirm === "approve"}
         title="Approve this quotation?"
-        body={q ? `You're approving ${formatInr(q.total_estimate)} for a depth of ${q.estimated_depth_range.min_ft}–${q.estimated_depth_range.max_ft} ft. You can pay straight after.` : ""}
+        body={q ? `You're approving ${formatInr(q.total_estimate)} for a depth of ${q.estimated_depth_range.min_ft}–${q.estimated_depth_range.max_ft} ft. Your contractor then books a rig for your site.` : ""}
         confirmLabel="Approve"
         busy={action.busy}
+        error={action.error}
         onConfirm={handleApprove}
         onClose={() => setConfirm(null)}
       />
@@ -238,21 +250,12 @@ export default function CustomerJob({ params }) {
         body="Your contractor will be able to send a new version of this quote. Nothing is charged."
         confirmLabel="Send request"
         busy={action.busy}
+        error={action.error}
         onConfirm={handleReject}
         onClose={() => setConfirm(null)}
       />
       <Toast message={toast} />
     </Screen>
-  );
-}
-
-function ReceiptRow({ label, amount }) {
-  return (
-    <Row>
-      <Body size={14}>{label}</Body>
-      <View style={{ flex: 1, height: 1, marginHorizontal: 8, backgroundColor: colors.line }} />
-      <Body size={14} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{formatInr(amount)}</Body>
-    </Row>
   );
 }
 
@@ -282,11 +285,18 @@ function headline(status, quote) {
   return "Request received";
 }
 
-function capitalise(text) {
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+function JobSkeleton() {
+  return (
+    <Screen>
+      <View style={{ gap: 10, paddingTop: 4 }}>
+        <SkeletonBlock width="35%" height={12} />
+        <SkeletonBlock width="70%" height={28} radius={10} />
+      </View>
+      <Card dark>
+        <SkeletonBlock width="25%" height={12} style={{ backgroundColor: colors.chrome3 }} />
+        <SkeletonBlock width="60%" height={24} style={{ backgroundColor: colors.chrome3 }} />
+      </Card>
+      <SkeletonList count={2} label="Loading your job" tile={false} />
+    </Screen>
+  );
 }
-
-function confidenceTone(confidence) {
-  return { high: "green", medium: "saffron", low: "red" }[confidence] || "neutral";
-}
-

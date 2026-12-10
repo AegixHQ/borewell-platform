@@ -20,8 +20,8 @@ import { useSession } from "../../lib/session";
 import { PageHeader } from "../../components/AppShell";
 import SiteMap from "../../components/SiteMap";
 import {
-  Alert, Amount, Badge, Body, Button, Card, Eyebrow, EmptyState, Field, Icon,
-  Input, Inset, Loading, Pills, Row, Screen, Tile, Title, Toast,
+  Alert, Amount, Badge, Body, Button, Card, Divider, Eyebrow, EmptyState, Field, Icon,
+  Input, Inset, LoadError, Pills, ReceiptRow, Row, Screen, SkeletonBlock, Tile, Title, Toast,
 } from "../../components/ui";
 
 export default function Setup() {
@@ -35,6 +35,7 @@ export default function Setup() {
         subtitle="What you charge, and the villages you have water-table data for."
       />
       <Pills
+        accessibilityLabel="Setup section"
         value={tab}
         onChange={setTab}
         options={[{ value: "pricing", label: "Pricing" }, { value: "areas", label: "Service areas" }]}
@@ -84,45 +85,66 @@ function PricingRules({ onToast }) {
 
   const configured = new Set((rules.data || []).map((r) => r.job_type));
   const preview = estimate(values);
+  const dirty = !!drafts[jobType];
+  const [showErrors, setShowErrors] = useState(false);
+  const errors = Object.fromEntries(FIELDS.map((f) => [f.key, numberError(values[f.key], f)]));
+  const invalid = FIELDS.some((f) => errors[f.key]);
 
   // Tab order follows what is on screen: group by group.
   const ordered = GROUPS.flatMap((group) => FIELDS.filter((f) => f.group === group));
   const refs = useFieldRefs(ordered.length);
 
   async function save() {
+    setShowErrors(true);
+    if (invalid) return;
     await action.run(async () => {
       await upsertPricingRule(QUOTATION_URL, session.token, {
         job_type: jobType,
         ...Object.fromEntries(FIELDS.map((f) => [f.key, Number(values[f.key])])),
       });
-      onToast("Pricing saved");
       await rules.reload();
+      setDrafts((d) => { const next = { ...d }; delete next[jobType]; return next; });
+      setShowErrors(false);
+      onToast(`${jobTypeLong(jobType)} pricing saved`);
     });
   }
 
   return (
     <>
-      {!!rules.error && <Alert>{rules.error.message}</Alert>}
-      {rules.loading && !rules.data && <Card><Loading label="Loading your rules…" /></Card>}
+      <LoadError load={rules} />
 
       <Card>
         <Title size={19}>Coverage</Title>
-        {JOB_TYPES.map((t) => (
-          <Row key={t.value}>
-            <Body weight="600" style={{ flex: 1 }}>{t.long}</Body>
-            {configured.has(t.value) ? <Badge tone="green">Set</Badge> : <Badge tone="red">Not set</Badge>}
-          </Row>
-        ))}
+        {rules.loading && !rules.data ? (
+          <View accessibilityLabel="Loading your rules" style={{ gap: 12 }}>
+            {JOB_TYPES.map((t) => <SkeletonBlock key={t.value} height={18} />)}
+          </View>
+        ) : (
+          JOB_TYPES.map((t) => (
+            <Row key={t.value}>
+              <Body weight="600" style={{ flex: 1 }}>{t.long}</Body>
+              {configured.has(t.value) ? <Badge tone="green">Set</Badge> : <Badge tone="red">Not set</Badge>}
+            </Row>
+          ))
+        )}
+        {rules.data && configured.size < JOB_TYPES.length && (
+          <Body size={13} muted>{"Jobs of a type without pricing can't be quoted until you set it below."}</Body>
+        )}
       </Card>
 
-      <Pills value={jobType} onChange={setJobType} options={JOB_TYPES.map((t) => ({ value: t.value, label: t.long }))} />
+      <Pills
+        accessibilityLabel="Job type"
+        value={jobType}
+        onChange={(value) => { setJobType(value); setShowErrors(false); }}
+        options={JOB_TYPES.map((t) => ({ value: t.value, label: t.long }))}
+      />
 
       <Card>
         {GROUPS.map((group) => (
           <View key={group} style={{ gap: 10 }}>
             <Eyebrow>{group}</Eyebrow>
             {FIELDS.filter((f) => f.group === group).map((f) => (
-              <Field key={f.key} label={`${f.label} (${f.unit})`} hint={f.hint}>
+              <Field key={f.key} label={`${f.label} (${f.unit})`} hint={f.hint} error={showErrors ? errors[f.key] : undefined}>
                 <Input
                   value={values[f.key]}
                   keyboardType="decimal-pad"
@@ -133,8 +155,10 @@ function PricingRules({ onToast }) {
             ))}
           </View>
         ))}
+        {showErrors && invalid && <Alert>Fix the highlighted fields before saving.</Alert>}
         {!!action.error && <Alert>{action.error}</Alert>}
-        <Button title={action.busy ? "Saving…" : "Save pricing"} busy={action.busy} onPress={save} />
+        {dirty && <Alert tone="info">You have unsaved changes to {jobTypeLong(jobType).toLowerCase()} pricing.</Alert>}
+        <Button title={action.busy ? "Saving…" : `Save ${jobTypeLong(jobType).toLowerCase()} pricing`} busy={action.busy} onPress={save} />
       </Card>
 
       <Card dark>
@@ -145,13 +169,7 @@ function PricingRules({ onToast }) {
               At your assumed depth of {values.assumed_depth_ft} ft, before any local water-table adjustment.
             </Body>
             {preview.items.map((item) => (
-              <Row key={item.label}>
-                <Body size={14} dark style={{ flexShrink: 1 }}>{item.label}</Body>
-                <View style={{ flex: 1, height: 1, marginHorizontal: 8, backgroundColor: colors.chrome3 }} />
-                <Body size={14} weight="700" dark style={{ fontVariant: ["tabular-nums"] }}>
-                  {formatInr(item.amount.toFixed(2))}
-                </Body>
-              </Row>
+              <ReceiptRow key={item.label} dark label={item.label} amount={formatInr(item.amount.toFixed(2))} />
             ))}
             <Inset dark>
               <Row>
@@ -171,6 +189,19 @@ function PricingRules({ onToast }) {
       </Card>
     </>
   );
+}
+
+function jobTypeLong(value) {
+  return JOB_TYPES.find((t) => t.value === value)?.long || value;
+}
+
+/** Every pricing value is a number of zero or more; margin is a percentage. */
+function numberError(text, field) {
+  if (String(text ?? "").trim() === "") return "Required.";
+  const n = Number(text);
+  if (!Number.isFinite(n) || n < 0) return "Enter a number of 0 or more.";
+  if (field.key === "margin_percent" && n > 100) return "Enter a percentage up to 100.";
+  return null;
 }
 
 // Mirrors services/quotation/app/pricing/engine.py for a live preview only.
@@ -209,8 +240,17 @@ function ServiceAreas({ onToast }) {
   const [mapKey, setMapKey] = useState(0);
   const action = useAction();
   const refs = useFieldRefs(6); // name, district, state, radius, depth, band
+  const [showErrors, setShowErrors] = useState(false);
+  const [editingName, setEditingName] = useState(null);
 
   const areas = useLoad(() => listServiceAreas(RESOURCE_NETWORK_URL, session.token), [session.token]);
+  const errors = {
+    name: form.name.trim() ? null : "Enter the village or area name.",
+    radius_km: positive(form.radius_km) ? null : "Enter a radius above 0.",
+    estimated_water_depth_ft: positive(form.estimated_water_depth_ft) ? null : "Enter the typical water depth.",
+    confidence_band_ft: Number(form.confidence_band_ft) >= 0 && form.confidence_band_ft !== "" ? null : "Enter 0 or more.",
+  };
+  const invalid = Object.values(errors).some(Boolean);
 
   function editArea(area) {
     setForm({
@@ -223,10 +263,20 @@ function ServiceAreas({ onToast }) {
     });
     setPoint({ lat: area.center_lat, lng: area.center_lng });
     setMapKey((n) => n + 1);
+    setEditingName(area.name);
+    setShowErrors(false);
+    onToast(`Editing ${area.name} - the form above is filled in`);
+  }
+
+  function cancelEdit() {
+    setForm(BLANK_AREA);
+    setEditingName(null);
+    setShowErrors(false);
   }
 
   async function save() {
-    if (!form.name || !form.estimated_water_depth_ft) return;
+    setShowErrors(true);
+    if (invalid) return;
     await action.run(async () => {
       await upsertServiceArea(RESOURCE_NETWORK_URL, session.token, {
         name: form.name,
@@ -241,13 +291,15 @@ function ServiceAreas({ onToast }) {
       clearAreaCache();
       onToast(`${form.name} saved`);
       setForm(BLANK_AREA);
+      setEditingName(null);
+      setShowErrors(false);
       await areas.reload();
     });
   }
 
   return (
     <>
-      {!!areas.error && <Alert>{areas.error.message}</Alert>}
+      <LoadError load={areas} />
 
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <SiteMap key={mapKey} draggable onMove={setPoint} areas={areas.data || []} center={point} zoom={10} height={240} />
@@ -258,11 +310,14 @@ function ServiceAreas({ onToast }) {
       </Card>
 
       <Card>
-        <Title size={19}>Add or update an area</Title>
+        <Row>
+          <Title size={19} style={{ flex: 1 }}>{editingName ? `Update ${editingName}` : "Add or update an area"}</Title>
+          {editingName && <Button title="Cancel" variant="light" size="sm" onPress={cancelEdit} />}
+        </Row>
         <Body size={13} muted>
           Saving a name that already exists updates it rather than adding a duplicate.
         </Body>
-        <Field label="Village / area name">
+        <Field label="Village / area name" error={showErrors ? errors.name : undefined}>
           <Input value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} placeholder="e.g. Kallikudi" {...chain(refs, 0, save)} />
         </Field>
         <Row gap={10}>
@@ -279,12 +334,12 @@ function ServiceAreas({ onToast }) {
         </Row>
         <Row gap={10}>
           <View style={{ flex: 1 }}>
-            <Field label="Radius (km)">
+            <Field label="Radius (km)" error={showErrors ? errors.radius_km : undefined}>
               <Input value={form.radius_km} keyboardType="decimal-pad" onChangeText={(v) => setForm({ ...form, radius_km: v })} {...chain(refs, 3, save)} />
             </Field>
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Water depth (ft)">
+            <Field label="Water depth (ft)" error={showErrors ? errors.estimated_water_depth_ft : undefined}>
               <Input
                 value={form.estimated_water_depth_ft}
                 keyboardType="number-pad"
@@ -294,7 +349,7 @@ function ServiceAreas({ onToast }) {
             </Field>
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="± ft">
+            <Field label="± ft" error={showErrors ? errors.confidence_band_ft : undefined}>
               <Input
                 value={form.confidence_band_ft}
                 keyboardType="number-pad"
@@ -306,23 +361,24 @@ function ServiceAreas({ onToast }) {
         </Row>
         {!!action.error && <Alert>{action.error}</Alert>}
         <Button
-          title={action.busy ? "Saving…" : "Save area"}
+          title={action.busy ? "Saving…" : editingName ? `Save ${editingName}` : "Save area"}
           busy={action.busy}
-          disabled={!form.name || !form.estimated_water_depth_ft}
           onPress={save}
         />
       </Card>
 
       <Card>
         <Title size={19}>Configured areas ({(areas.data || []).length})</Title>
-        {areas.loading && !areas.data && <Loading />}
+        {areas.loading && !areas.data && <SkeletonBlock height={44} radius={14} />}
         {areas.data && areas.data.length === 0 && (
           <EmptyState title="No areas yet">
             Without an area, every quote falls back to your flat assumed depth.
           </EmptyState>
         )}
-        {(areas.data || []).map((area) => (
-          <Row key={area.area_id} gap={12}>
+        {(areas.data || []).map((area, i) => (
+          <View key={area.area_id} style={{ gap: 12 }}>
+          {i > 0 && <Divider />}
+          <Row gap={12}>
             <Tile><Icon name="drop" /></Tile>
             <View style={{ flex: 1, gap: 2 }}>
               <Body weight="600">{area.name}</Body>
@@ -330,10 +386,15 @@ function ServiceAreas({ onToast }) {
                 {area.district} · ~{area.estimated_water_depth_ft} ft ± {area.confidence_band_ft} · {area.radius_km} km
               </Body>
             </View>
-            <Button title="Edit" variant="light" size="sm" onPress={() => editArea(area)} />
+            <Button title="Edit" accessibilityLabel={`Edit ${area.name}`} variant="light" size="sm" onPress={() => editArea(area)} />
           </Row>
+          </View>
         ))}
       </Card>
     </>
   );
+}
+
+function positive(text) {
+  return String(text ?? "").trim() !== "" && Number.isFinite(Number(text)) && Number(text) > 0;
 }

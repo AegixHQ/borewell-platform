@@ -2,9 +2,9 @@
  * The two ways a job's progress is shown, ported from
  * apps/web-app/src/components/StageViews.jsx.
  *
- * StageRail   - the full 14-stage rail platform-spine's state machine
+ * StageRail   - the full 13-stage rail of platform-spine's state machine
  *               enforces, for the contractor.
- * CustomerSteps - the same 14 stages collapsed into the 5 a customer cares
+ * CustomerSteps - the 13 stages collapsed into the 5 a customer cares
  *               about. Both read their labels from theme.js; no screen
  *               re-labels a stage itself.
  */
@@ -22,7 +22,11 @@ import { Icon } from "./ui";
 export function StageRail({ status, dark }) {
   const current = stageIndex(status);
   return (
-    <View style={{ gap: 0 }}>
+    <View
+      accessible
+      accessibilityLabel={`Stage ${current + 1} of ${JOB_STAGES.length}: ${STAGE_LABELS[status]}`}
+      style={{ gap: 0 }}
+    >
       {JOB_STAGES.map((stage, i) => {
         const done = i < current;
         const now = i === current;
@@ -36,12 +40,12 @@ export function StageRail({ status, dark }) {
                   borderRadius: 10,
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: done ? colors.chrome : now ? colors.saffron : "transparent",
+                  backgroundColor: done ? (dark ? colors.onChromeMuted : colors.chrome) : now ? colors.saffron : "transparent",
                   borderWidth: done || now ? 0 : 2,
                   borderColor: dark ? colors.chrome3 : colors.line,
                 }}
               >
-                {done && <Icon name="check" size={12} color="#fff" />}
+                {done && <Icon name="check" size={12} color={dark ? colors.chrome : "#fff"} />}
                 {now && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.chrome }} />}
               </View>
               <Text
@@ -52,7 +56,7 @@ export function StageRail({ status, dark }) {
                     ? dark ? "#fff" : colors.ink
                     : done
                       ? dark ? colors.onChromeMuted : colors.ink2
-                      : dark ? "#5B6068" : colors.muted,
+                      : colors.muted,
                 }}
               >
                 {STAGE_LABELS[stage]}
@@ -64,7 +68,7 @@ export function StageRail({ status, dark }) {
                   width: 2,
                   height: 14,
                   marginLeft: 9,
-                  backgroundColor: i < current ? colors.chrome : dark ? colors.chrome3 : colors.line,
+                  backgroundColor: i < current ? (dark ? colors.onChromeMuted : colors.chrome) : dark ? colors.chrome3 : colors.line,
                 }}
               />
             )}
@@ -78,7 +82,11 @@ export function StageRail({ status, dark }) {
 export function CustomerSteps({ status, dark }) {
   const current = customerStepIndex(status);
   return (
-    <View style={{ flexDirection: "row", gap: 6 }}>
+    <View
+      accessible
+      accessibilityLabel={current >= 0 ? `Step ${current + 1} of ${CUSTOMER_STEPS.length}: ${CUSTOMER_STEPS[current].label}` : undefined}
+      style={{ flexDirection: "row", gap: 6 }}
+    >
       {CUSTOMER_STEPS.map((step, i) => {
         const done = i < current;
         const now = i === current;
@@ -89,7 +97,7 @@ export function CustomerSteps({ status, dark }) {
                 height: 4,
                 borderRadius: 2,
                 backgroundColor: done
-                  ? colors.chrome
+                  ? dark ? colors.onChromeMuted : colors.chrome
                   : now
                     ? colors.saffron
                     : dark ? colors.chrome3 : colors.line,
