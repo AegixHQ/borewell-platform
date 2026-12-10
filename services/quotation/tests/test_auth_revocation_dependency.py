@@ -1,14 +1,13 @@
+import jwt
+import os
+import time
+
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app import deps
-from app.security import decode_access_token
 from app.token_revocation import TokenRevocationUnavailable
-
-import jwt
-import time
-import os
 
 
 def _credentials():
