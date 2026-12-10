@@ -351,6 +351,8 @@ def match_resources(
                 hourly_rate=r.hourly_rate,
                 vehicle_type=r.vehicle_type,
                 distance_km=round(haversine_km(payload.lat, payload.lng, r.lat, r.lng), 2),
+                lat=r.lat,
+                lng=r.lng,
             )
             for r in candidates
         ),
