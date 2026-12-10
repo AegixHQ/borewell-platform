@@ -19,7 +19,7 @@ is in the previous commit; this file covers everything since, and what is
 | 8 | Low-Med | `GET /v1/service-areas` was unauthenticated while `/lookup` beside it required a login. | Any authenticated role. |
 | 9 | Low-Med | No request-body cap; phone, labels, notes, names, `line_items` unbounded (a 10-digit phone followed by 1 MB of spaces passed validation). | 1 MiB body cap (413; `MAX_REQUEST_BODY_BYTES`), bounded text fields, `line_items` <= 50. |
 | 10 | Low | `/metrics`, `/docs`, `/openapi.json` readable by anyone on every service. | Docs off in prod (`ENABLE_API_DOCS=0`). Optional `METRICS_TOKEN`. `SERVICE_BIND_ADDR=127.0.0.1` closes the direct ports. |
-| 11 | Low | JWT decode did not require `exp`/`sub`/`role`. | All three required in every service. |
+| 11 | Low | JWT decode did not require `exp`/`sub`/`role`/`iat`, and issued tokens had no shared revocation check. | All four claims required; every service checks the shared Redis revocation timestamp and fails closed if it cannot be read. |
 | 12 | Low | Dev compose published Postgres and Redis on all interfaces with default credentials. | Bound to `127.0.0.1`. |
 | 13 | Low | CI: default token permissions, no dependency monitoring, no security scan. | `permissions: contents: read` on every workflow, Dependabot, weekly `ci-security.yml` (bandit, pip-audit, npm audit). |
 
