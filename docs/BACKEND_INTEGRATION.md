@@ -276,6 +276,11 @@ quotation → customer_approval → booking → resource_allocation →
 drilling → progress → completion → payment → service_history
 ```
 
+The `payment` stage above describes backend lifecycle state only. It is not
+an instruction to add a payment step, screen, or user action to any frontend.
+Frontend job tracking must not expose payment status or wait for an in-app
+payment action.
+
 - Statuses only move forward, one step at a time — skipping a stage is
   rejected by the backend (`400`), so don't build frontend logic that
   assumes you can jump a job straight to `completion`.
