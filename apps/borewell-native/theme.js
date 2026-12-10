@@ -17,7 +17,7 @@ export const colors = {
   lineSoft: "#EBEAE5",
   ink: "#141619",
   ink2: "#454950",
-  muted: "#7D8188",
+  muted: "#666B73",
   chrome: "#141619",
   chrome2: "#1F2226",
   chrome3: "#2C3036",
