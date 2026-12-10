@@ -154,6 +154,10 @@ export default function LocationControls({ onSelect, selectedAddress }) {
         </View>
       )}
 
+      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+        Your location is used only when you choose this action. Borewell does not track you in the background.
+      </Text>
+
       <Pressable
         onPress={useCurrentLocation}
         disabled={locating}
