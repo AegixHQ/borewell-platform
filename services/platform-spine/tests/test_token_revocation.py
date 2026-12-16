@@ -1,5 +1,4 @@
 import pytest
-
 import redis
 from app import token_revocation
 
