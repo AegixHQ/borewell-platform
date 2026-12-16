@@ -137,9 +137,11 @@ Every other endpoint on every service requires:
 Authorization: Bearer <access_token>
 ```
 
-- Missing, malformed, or expired token (or one without `exp`/`sub`/`role`) → `401`.
+- Missing, malformed, or expired token (or one without `exp`/`sub`/`role`/`iat`) → `401`.
 - Token valid but wrong role for the endpoint → `403`.
 - Default expiry: 60 minutes (`JWT_EXPIRY_MINUTES`, server-configured).
+- Revoked sessions are rejected across all four backend services using a shared Redis timestamp. If Redis cannot be checked, authenticated requests fail closed with `503 AUTH_REVOCATION_UNAVAILABLE`.
+- Administrators can invalidate existing sessions with `POST /v1/admin/users/{user_id}/revoke-sessions`; tokens issued after that timestamp remain valid.
   **There is no refresh-token flow in this MVP** — when a token expires,
   the frontend needs to send the user back through login. Build your
   session handling around that now rather than assuming silent refresh

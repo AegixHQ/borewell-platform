@@ -53,5 +53,5 @@ def decode_access_token(token: str) -> dict:
         # A validly-signed token missing any of these is malformed: reject it here
         # rather than letting a KeyError surface later as a 500, and never
         # accept a token that cannot expire.
-        options={"require": ["exp", "sub", "role"]},
+        options={"require": ["exp", "sub", "role", "iat"]},
     )

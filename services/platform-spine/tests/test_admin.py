@@ -169,6 +169,58 @@ def test_only_an_admin_can_list_accounts(client, role):
     assert client.get("/v1/admin/users", headers=_h(token)).status_code == 403
 
 
+# ---------- session revocation ----------
+def test_admin_can_revoke_a_users_existing_sessions(client, admin, monkeypatch):
+    _register(client, "revoke.target@example.com", "customer")
+    db = client.test_session_local()
+    try:
+        user = db.query(models.User).filter_by(email="revoke.target@example.com").one()
+        user_id = user.id
+    finally:
+        db.close()
+
+    revoked = []
+    monkeypatch.setattr("app.main.revoke_user_tokens", lambda target: revoked.append(target))
+    response = client.post(
+        f"/v1/admin/users/{user_id}/revoke-sessions",
+        headers=_h(admin),
+    )
+
+    assert response.status_code == 204
+    assert revoked == [user_id]
+
+
+def test_non_admin_cannot_revoke_sessions(client):
+    customer = _register(client, "no.revoke@example.com", "customer")
+    response = client.post(
+        "/v1/admin/users/00000000-0000-0000-0000-000000000001/revoke-sessions",
+        headers=_h(customer),
+    )
+    assert response.status_code == 403
+
+
+def test_revocation_store_failure_does_not_report_success(client, admin, monkeypatch):
+    from app.token_revocation import TokenRevocationUnavailable
+
+    _register(client, "revoke.failure@example.com", "customer")
+    db = client.test_session_local()
+    try:
+        user_id = db.query(models.User).filter_by(email="revoke.failure@example.com").one().id
+    finally:
+        db.close()
+
+    def unavailable(_user_id):
+        raise TokenRevocationUnavailable("offline")
+
+    monkeypatch.setattr("app.main.revoke_user_tokens", unavailable)
+    response = client.post(
+        f"/v1/admin/users/{user_id}/revoke-sessions",
+        headers=_h(admin),
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "AUTH_REVOCATION_UNAVAILABLE"
+
+
 # ---------- a rig owner must not read customers' jobs ----------
 def test_resource_owner_cannot_read_jobs(client):
     customer = _register(client, "job.owner@example.com", "customer")
