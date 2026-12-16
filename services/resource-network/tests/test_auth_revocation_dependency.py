@@ -3,7 +3,6 @@ import time
 
 import jwt
 import pytest
-
 from app import deps
 from app.token_revocation import TokenRevocationUnavailable
 from fastapi import HTTPException
