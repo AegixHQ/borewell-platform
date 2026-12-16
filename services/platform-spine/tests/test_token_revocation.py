@@ -1,6 +1,6 @@
 import pytest
-import redis
 
+import redis
 from app import token_revocation
 
 
