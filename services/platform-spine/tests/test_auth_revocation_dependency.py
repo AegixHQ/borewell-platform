@@ -1,5 +1,4 @@
 import pytest
-
 from app import deps
 from app.security import create_access_token
 from app.token_revocation import TokenRevocationUnavailable
