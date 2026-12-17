@@ -126,8 +126,9 @@ create the webhook first (its URL only has to work once the stack is up).
 5. Restart `payments-data` to pick up the new env vars:
    `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d payments-data`
    (no `--build` needed - only the environment changed, not the image).
-6. Verify with a real test payment before considering this done - see
-   step 6 below.
+6. Verify the webhook separately through the backend-only test path
+   before enabling this integration. Do not use the customer app for payment
+   testing; it has no checkout flow.
 
 **Read before trusting any of the above against a real payment:** the
 integration (`services/payments-data/app/gateway/razorpay_client.py`)
