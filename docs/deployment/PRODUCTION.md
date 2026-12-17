@@ -107,9 +107,10 @@ Razorpay needs the webhook secret you create here inside `.env.prod`, so
 create the webhook first (its URL only has to work once the stack is up).
 
 1. `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`: Dashboard → Settings → API
-   Keys. Generate a **live** mode key pair for a real deployment, not a
-   test-mode one - the two look similar (`rzp_live_...` vs
-   `rzp_test_...`), so check the prefix before pasting into `.env.prod`.
+   Keys. Start with a **test-mode** key pair (`rzp_test_...`). Do not switch
+   to live keys unless the backend-only integration has a separate approval
+   and has passed its test-mode verification. The current app pilot remains
+   disabled and does not use these keys.
 2. Bring the stack up (step 5) so `https://<PUBLIC_DOMAIN>` is reachable.
 3. Dashboard → Settings → Webhooks → Add New Webhook. URL:
    `https://<PUBLIC_DOMAIN>/v1/payments/webhook` (through the gateway; `make
