@@ -200,9 +200,13 @@ Do not create a payment, launch checkout, or record cash in the app. Keep
 `PAYMENTS_ENABLED=0` for this pilot; settlement is external.
 
 Only when the optional backend-only Razorpay integration is separately
-enabled should its webhook be tested as a backend integration test. Follow
-the Razorpay-specific checks below and use test-mode credentials first; do
-not interpret those checks as part of the app walkthrough.
+enabled should its webhook be tested as a backend integration test. Start
+with test-mode credentials; do not interpret the app walkthrough as a
+payment test. If a backend test payment remains pending, inspect
+`docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f
+payments-data` and verify that `RAZORPAY_WEBHOOK_SECRET` matches the
+webhook configuration and that the webhook URL is reachable through ports
+80/443. None of these are app actions.
 
 ## 7. HTTPS (do this before real customer data touches this VM)
 
