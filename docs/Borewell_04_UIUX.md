@@ -4,6 +4,13 @@
 **Scope:** Customer App + Contractor App (MVP). Resource Owner App is noted but not detailed — it's Phase 1, per the PRD.
 **Date:** August 23, 2026
 
+> **Historical proposal — superseded for the current product.** The current
+> app flow contains no payment screen, payment action, cash confirmation or
+> payment-status tracking. Customers and contractors settle externally.
+> Follow the current product boundary in
+> [`apps/borewell-native/AGENTS.md`](../apps/borewell-native/AGENTS.md) and
+> [`docs/BACKEND_INTEGRATION.md`](BACKEND_INTEGRATION.md).
+
 ---
 
 ## 1. Design Principles
@@ -19,7 +26,7 @@
 
 | App | Primary device | Context |
 |---|---|---|
-| Customer App | Mobile, often on average mobile data | Used a handful of times per job — request, check status, pay. Low tolerance for friction. |
+| Customer App | Mobile, often on average mobile data | Used a handful of times per job — request, review a quote and check job status. Low tolerance for friction. |
 | Contractor App | Desktop/tablet primarily | Used many times daily — needs to be fast for repeat tasks, not just first-time-friendly. |
 
 ---
@@ -29,7 +36,7 @@
 **Customer App** — linear, bottom-nav for the few persistent destinations:
 ```
 Bottom nav: [Home] [My Jobs] [Profile]
-Home → Request flow (Location → Quote → Approve → Pay)
+Home → Request flow (Location → Quote → Approve or request changes)
 My Jobs → list → Job Detail (status/tracking)
 ```
 
@@ -47,14 +54,13 @@ Sidebar: Dashboard | Leads | Jobs | Pricing Rules | Settings
 | Screen | Purpose | Key elements | Primary action |
 |---|---|---|---|
 | **Location Entry** | Start a request | Map/address input, job-type selector | "Get Estimate" |
-| **Quotation Display** | Show the price | Depth range + confidence badge, itemized cost list, total | "Approve & Pay" / "Request Changes" |
-| **Payment** | Collect payment | Amount, payment method selection | "Pay Now" |
+| **Quotation Display** | Show the price | Depth range + confidence badge, itemized cost list, total | "Approve quotation" / "Request Changes" |
 | **Job Tracking** | Show live status | Status stepper (matches job lifecycle stages), last update timestamp | (passive screen, pull-to-refresh) |
 | **Job History** | Past jobs | List of completed jobs with final cost | Tap → read-only job detail |
 
 **Primary flow:**
 ```
-Location Entry → Quotation Display → Payment → Job Tracking → (on completion) Job History
+Location Entry → Quotation Display → Job Tracking → (on completion) Job History
 ```
 
 ### 4.2 Contractor App
@@ -98,7 +104,6 @@ Shared across both apps via `apps/shared-ui`:
 | **Loading** | Quotation generation | Skeleton or spinner with the message "Calculating your estimate..." — never a blank screen |
 | **Empty** | Contractor Dashboard, no leads yet | Friendly empty state explaining what will appear here, not just a blank list |
 | **Empty** | Customer Job History, no past jobs | "Your completed jobs will appear here" |
-| **Error** | Payment fails | Clear message + "Try Again" — never a generic "Something went wrong" with no next step |
 | **Error** | Quotation generation fails (e.g. pricing rules incomplete) | Contractor-side error naming exactly what's missing (e.g. "Set a base drilling rate before generating quotes") |
 | **Uncertainty (not technically an "error")** | Every quotation display | Depth range shown as a range with a visible confidence badge (low/medium/high) and one line explaining actual depth may vary — this is a required element, not optional polish |
 
@@ -145,7 +150,7 @@ Trustworthy, not decorative — this handles money and physical infrastructure w
 | Secondary/accent | Earth tone (ochre/terracotta) | Subtle accents only — reflects the drilling/groundwater domain without being literal |
 | Success | Green | Completed jobs, "Available" status |
 | Warning | Amber | In-progress states, "low confidence" estimate badge |
-| Error | Red | Failed payments, validation errors |
+| Error | Red | Validation errors and failed operations |
 | Neutral | Grey scale | Body text, borders, backgrounds |
 
 Exact hex values are a Phase-1 design-system task, not blocking MVP implementation — the above is enough to start building without inconsistent ad-hoc color choices.
