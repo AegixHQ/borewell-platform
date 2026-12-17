@@ -22,9 +22,10 @@ jobs, quotes, rigs and booking requests, so every screen works and the whole
 flow clicks through. Nothing is saved: reload and it starts fresh. Every
 screen shows a small **DEMO** chip while this is on.
 
-**On a real phone:** install **Expo Go** from the App Store or Play Store,
-run `npm start` instead, and scan the QR code. Phone and PC must be on the
-same Wi-Fi.
+**On a real phone:** Expo Go is not supported because this app uses native
+modules. Install a development build for this project (or an installable APK)
+first; then start Metro with `npm start` and open the project in that build.
+For a release/live app, use the APK built with the GitHub Actions workflow.
 
 ---
 
@@ -84,9 +85,11 @@ EXPO_PUBLIC_RESOURCE_NETWORK_URL=http://192.168.1.50:8003
 EXPO_PUBLIC_PAYMENTS_URL=http://192.168.1.50:8004
 ```
 
-Then `npm start` and open it in Expo Go. Restart Expo after editing `.env` —
-the values are inlined at build time. `EXPO_PUBLIC_DEMO=1` forces demo mode
-back on; `EXPO_PUBLIC_DEMO=0` forces the real services.
+Then start Metro with `npm start` and open the project in an installed
+development build; Expo Go is not compatible with this app's native modules.
+Restart Metro after editing `.env` — the values are inlined at build time.
+`EXPO_PUBLIC_DEMO=1` forces demo mode back on; `EXPO_PUBLIC_DEMO=0` forces
+the real services.
 
 If the app can't reach the backend from the phone, it is almost always one
 of three things: wrong IP, the PC's firewall blocking ports 8001–8004, or
@@ -115,11 +118,10 @@ The backend starts empty, so create the data in this order:
 
 ## Three things that will look broken but aren't
 
-- **Online payment says it isn't switched on.** Razorpay needs
-  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in
-  `services\payments-data\.env` (test-mode keys work). Without them the API
-  returns 502 and the app says so; the customer can still choose **Pay
-  cash**, which a contractor then confirms from their job screen.
+- **There is no payment action in the app.** This is intentional: customers
+  and contractors arrange settlement outside the app. Keep `PAYMENTS_ENABLED=0`
+  for the pilot; the separate payments-data service is backend-only and is
+  not called by native screens.
 - **Names are missing everywhere.** Jobs and bookings carry only IDs — there
   is no users endpoint yet — so screens show a short job code and the
   service-area name instead of a person's name.

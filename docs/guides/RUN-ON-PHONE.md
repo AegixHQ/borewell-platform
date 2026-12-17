@@ -6,11 +6,13 @@ SQLite files.
 
 Every command below was run end to end before it was written down: the four
 services start, a customer registers, a contractor quotes, an owner accepts
-a rig booking, the customer approves and a payment row is created — and the
-app itself was driven against that exact stack.
+a rig booking, the customer approves, and the contractor records job
+completion. The native app does not create or track payment records; settlement
+happens outside the app.
 
-**You need:** Python 3.11+ (`python --version`), Node.js 20+
-(`node --version`), and **Expo Go** installed on the phone.
+**You need:** Python 3.11+ (`python --version`), Node.js 20+, and an
+Android development build for this app or its installable APK. Expo Go is
+not supported because the app uses native modules.
 
 ---
 
@@ -156,8 +158,9 @@ npm install          # first time only
 npm start
 ```
 
-A QR code appears. **Android:** open Expo Go → *Scan QR code*.
-**iPhone:** open the Camera app, point it at the QR, tap the banner.
+Metro starts. Open the project from an installed development build on the
+phone; Expo Go cannot load this app's native modules. A release APK is for
+installation/testing against the configured backend, not live Metro reloads.
 
 The phone and the PC must be on the **same Wi-Fi**, and it must not be a
 guest network with client isolation. If Metro won't connect at all:
@@ -207,8 +210,7 @@ less tedious than signing in and out.
 | "Network request failed" on sign-in | Phone can't reach the PC: wrong IP, firewall rule missing, different Wi-Fi, or a service not started with `--host 0.0.0.0`. |
 | Login works, then every screen 401s | `JWT_SECRET` differs between terminals. It must be the same string in all four. |
 | "Set your pricing rule…" when quoting | Step 2 above — the quotation service refuses to invent prices. |
-| "Online payment isn't switched on" | The server has no Razorpay keys. Put `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` (test keys are fine) in `services\payments-data\.env` and restart it. Cash works without them. |
-| Razorpay opens but the job stays unpaid | The server rejected the signature (wrong `RAZORPAY_KEY_SECRET`) or couldn't be reached. Don't pay again; check payments-data's log. |
+| Payment controls are absent | Expected behavior. Settlement is external; the app does not collect, confirm or track cash/online payments. Keep `PAYMENTS_ENABLED=0` for the pilot. |
 | No "Continue with Google" button | Needs `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` at build time, and a real build (APK/dev build) — not Expo Go or web. |
 | Google sign-in fails with a developer error | The Android OAuth client's package name or SHA-1 doesn't match the APK's signing key, or the Web client ID differs from the server's `GOOGLE_CLIENT_IDS`. |
 | Map is blank grey | Tiles load over the internet (OpenStreetMap, then CARTO as a fallback) — the phone needs a connection, and they fade in a second late. |
