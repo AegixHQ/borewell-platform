@@ -31,7 +31,7 @@ flowchart LR
     K -->|6. generates quote| Q[quotation]
     Q -->|location-aware pricing lookup| RN
     Q -->|7. quote ready| C
-    C -->|8. approves quotation| PS
+    C -->|8. approves quotation| Q
     K -->|9. advances stage, logs completion| PS
 ```
 
