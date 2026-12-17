@@ -95,4 +95,4 @@ HS256 pinned; bcrypt; no raw SQL; CORS credentials off.
 - [ ] If clients go through Traefik only: `SERVICE_BIND_ADDR=127.0.0.1` **and** `RATE_LIMIT_TRUST_FORWARDED_FOR=1`
 - [ ] Keep `PAYMENTS_ENABLED=0` for the current app pilot. The app has no payment UI or payment actions; do not configure live Razorpay keys for an in-app flow.
 - [ ] Google sign-in (optional): `GOOGLE_CLIENT_IDS` set to the Web client ID; Android OAuth client has the release key's SHA-1
-- [ ] Release app built with EAS `production` profile (https URLs, `EXPO_PUBLIC_DEMO=0`)
+- [ ] Build the LIVE APK from current `main` with the GitHub Actions **Build demo APK** workflow (`API_DOMAIN` set to the HTTPS host, `EXPO_PUBLIC_DEMO=0`); install and smoke-test it on an Android device
