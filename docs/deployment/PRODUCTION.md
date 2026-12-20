@@ -14,6 +14,12 @@ real multi-contractor load (Architecture doc section 12), not before.
 If you're looking for local development instead, see the main `README.md` -
 this document is for the pilot VM only.
 
+> **Payment boundary:** the current app does not collect, confirm or track cash
+> or online payments. Keep `PAYMENTS_ENABLED=0` and leave Razorpay credentials
+> blank for the pilot. The Razorpay sections below document an optional
+> backend-only integration for separate operational use; they are not steps
+> for enabling a payment screen or checkout in the app.
+
 ---
 
 ## 1. What you're deploying
@@ -90,15 +96,21 @@ this repo anymore), so `docker compose -f docker-compose.prod.yml
 --env-file .env.prod up -d` (no `--build` needed) is enough after editing
 it.
 
-### Razorpay setup (one-time, in the Razorpay Dashboard)
+### Optional backend-only Razorpay integration
+
+Skip this section for the current app pilot: leave `PAYMENTS_ENABLED=0` and
+all Razorpay credentials blank. The app has no payment UI or payment API
+calls. Only follow these steps if a separate operational decision explicitly
+requires enabling the backend payment API.
 
 Razorpay needs the webhook secret you create here inside `.env.prod`, so
 create the webhook first (its URL only has to work once the stack is up).
 
 1. `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`: Dashboard → Settings → API
-   Keys. Generate a **live** mode key pair for a real deployment, not a
-   test-mode one - the two look similar (`rzp_live_...` vs
-   `rzp_test_...`), so check the prefix before pasting into `.env.prod`.
+   Keys. Start with a **test-mode** key pair (`rzp_test_...`). Do not switch
+   to live keys unless the backend-only integration has a separate approval
+   and has passed its test-mode verification. The current app pilot remains
+   disabled and does not use these keys.
 2. Bring the stack up (step 5) so `https://<PUBLIC_DOMAIN>` is reachable.
 3. Dashboard → Settings → Webhooks → Add New Webhook. URL:
    `https://<PUBLIC_DOMAIN>/v1/payments/webhook` (through the gateway; `make
@@ -114,8 +126,9 @@ create the webhook first (its URL only has to work once the stack is up).
 5. Restart `payments-data` to pick up the new env vars:
    `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d payments-data`
    (no `--build` needed - only the environment changed, not the image).
-6. Verify with a real test payment before considering this done - see
-   step 6 below.
+6. Verify the webhook separately through the backend-only test path
+   before enabling this integration. Do not use the customer app for payment
+   testing; it has no checkout flow.
 
 **Read before trusting any of the above against a real payment:** the
 integration (`services/payments-data/app/gateway/razorpay_client.py`)
@@ -177,29 +190,23 @@ connectivity (`SELECT 1`) if you want a stricter check:
 curl http://<your-domain-or-ip>:8001/readyz
 ```
 
-Then do one real, manual walkthrough: register a customer, register a
-contractor, register a resource_owner, and run through create job ->
-list a resource -> nearby-search -> booking request -> accept ->
-generate quotation -> approve -> create payment -> create-order ->
-**complete a real payment through Razorpay Checkout** -> confirm the
-webhook actually landed (payment status shows `completed`, not stuck at
-`pending`). This is the same manual pass the Development Plan's
-Milestone 4 already calls for ("catches UX friction automated tests
-don't detect") - a fresh deployment is exactly when it's worth
-re-running once, not just trusting the health checks. Use a small real
-amount for this first pilot check, or Razorpay's test mode
-(`rzp_test_...` keys) if you want to verify the deploy without moving
-real money yet - just remember to switch back to live keys in
-`.env.prod` before a real customer uses this.
+Then do one real, manual **app** walkthrough without payment: register a
+customer and submit a job; register/use a contractor to configure pricing,
+generate a quotation and request a rig; register/use a resource owner to
+accept the booking; have the customer review and approve the quotation; and
+have the contractor advance the job through completion and record actual
+depth/cost. Confirm the customer sees the job progress and final result.
+Do not create a payment, launch checkout, or record cash in the app. Keep
+`PAYMENTS_ENABLED=0` for this pilot; settlement is external.
 
-If the payment gets stuck at `pending` after a successful-looking
-Razorpay checkout, check `docker compose -f docker-compose.prod.yml
---env-file .env.prod logs -f payments-data` for a webhook-related error
-first - the most common causes are `RAZORPAY_WEBHOOK_SECRET` not matching
-what's configured in the Razorpay dashboard (a stale/regenerated secret),
-or the webhook URL registered in the dashboard not actually being
-reachable from Razorpay's servers (check firewall/security group rules
-for ports 80/443).
+Only when the optional backend-only Razorpay integration is separately
+enabled should its webhook be tested as a backend integration test. Start
+with test-mode credentials; do not interpret the app walkthrough as a
+payment test. If a backend test payment remains pending, inspect
+`docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f
+payments-data` and verify that `RAZORPAY_WEBHOOK_SECRET` matches the
+webhook configuration and that the webhook URL is reachable through ports
+80/443. None of these are app actions.
 
 ## 7. HTTPS (do this before real customer data touches this VM)
 

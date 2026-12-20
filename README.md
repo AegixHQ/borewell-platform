@@ -31,14 +31,13 @@ flowchart LR
     K -->|6. generates quote| Q[quotation]
     Q -->|location-aware pricing lookup| RN
     Q -->|7. quote ready| C
-    C -->|8. approves + pays| P[payments-data]
-    P -->|Razorpay order + webhook| RZ[(💳 Razorpay)]
-    K -->|9. advances job, logs completion| PS
+    C -->|8. approves quotation| Q
+    K -->|9. advances stage, logs completion| PS
 ```
 
 > **📖 Read the docs in this order:** `docs/rfc/0001-microservices-architecture.md` for the original architecture decision → `docs/adr/*` for every real change since then → `AGENTS.md` for how to work in this codebase without guessing. **The ADRs are the source of truth where they conflict with the original PRD/SRS** — most notably `ADR-0002` (one unified frontend, not three) and `ADR-0004` (a real multi-owner marketplace, not a single contractor's fleet — the "Zomato for drilling rigs" pivot).
 
-> **🔀 Frontend has moved.** The real mobile + desktop frontend is now being built in a separate repository and integrated against this backend, not developed here. `apps/web-app` (and the dead scaffolds `apps/customer-app`, `apps/contractor-app`, `apps/resource-owner-app`) remain in this repo as a **working reference implementation** — real, tested, calling real endpoints — useful to see an existing call site for any flow, but no longer the app users will actually run. **`docs/BACKEND_INTEGRATION.md` is the actual integration guide** for whoever is building that separate frontend: base URL, auth contract, error format, CORS, the Razorpay flow, all verified against the real running code, not just described.
+> **🔀 Frontend has moved.** The real mobile + desktop frontend is now being built in a separate repository and integrated against this backend, not developed here. `apps/web-app` (and the dead scaffolds `apps/customer-app`, `apps/contractor-app`, `apps/resource-owner-app`) remain in this repo as a **working reference implementation** — real, tested, calling real endpoints — useful to see an existing call site for any flow, but no longer the app users will actually run. **`docs/BACKEND_INTEGRATION.md` is the actual integration guide** for whoever is building that separate frontend: base URL, auth contract, error format and CORS. It explicitly keeps payment APIs backend-only; there is no payment flow in the app.
 
 > 🤖 **AI coding agents: read `AGENTS.md` first**, then the nested `AGENTS.md` files under `services/*/`, `apps/*/`, and `packages/contracts/`. They exist specifically to stop hallucinated endpoints and unverified "done" claims.
 
@@ -55,14 +54,14 @@ flowchart LR
 | 🔐 | **`platform-spine`** | Dev A | `8001` | Identity/RBAC (`customer` · `contractor` · `resource_owner` · `admin`; `admin` is created out-of-band, never self-registered), rate-limited auth, job lifecycle state machine, job completion + quoted-vs-actual variance |
 | 💰 | **`quotation`** | Dev B | `8002` | Configurable pricing engine, **location-aware depth estimation** for pilot service areas, append-only versioned quotations (older versions read as `superseded` and can't be approved or paid) |
 | 🗺️ | **`resource-network`** | Dev C | `8003` | Multi-owner resource inventory, **cross-owner nearest-resource search**, booking request → accept/reject flow, pilot service-area data |
-| 💳 | **`payments-data`** | Dev D | `8004` | DB-enforced idempotent payments (one live payment per quotation), **real Razorpay integration** (order creation + signed webhook with a 25 h replay window) — code-complete, needs live API keys |
+| 💳 | **`payments-data`** | Dev D | `8004` | Backend-only legacy payment API/integration. Not exposed in the current app; keep `PAYMENTS_ENABLED=0` for the pilot. |
 
 ### Frontend — two active surfaces, one reference set
 
 | | App | Stack | Status |
 |---|---|---|---|
 | 🌐 | **`apps/web-app`** | React + Vite | One unified app for all 4 roles (`ADR-0002`) — real dashboards, real API wiring |
-| 📱 | **`apps/borewell-native`** | Expo / React Native | Every screen built to the approved design (`ADR-0005`) for all three roles, real API wiring, map-based site picking, and a demo mode that runs with no backend. Runs in Expo Go — no native build. See its own `AGENTS.md` |
+| 📱 | **`apps/borewell-native`** | Expo / React Native | Customer, contractor and rig-owner flows with real API wiring, map-based site picking and a no-backend demo mode. Requires a development build or APK (not Expo Go). App settlement is outside the product. See its own `AGENTS.md`. |
 | 🧰 | **`apps/shared-ui`** | Plain JS | API client + auth helpers shared by `web-app` — **not** in the same npm workspace as `borewell-native` (Metro doesn't hoist well; see that app's `AGENTS.md`) |
 | 🗄️ | `apps/contractor-app`, `customer-app`, `resource-owner-app` | React | **Deprecated**, kept as reference only — see each folder's `DEPRECATED.md`. Don't build here. |
 
@@ -100,9 +99,12 @@ open http://localhost:5173
 cd apps/borewell-native
 cp .env.example .env          # use your machine's real LAN IP, not localhost
 npm install
-npm run web                   # in a browser
-npm start                     # or on a phone, via Expo Go
+npm run web                   # browser preview
+npm start                     # connect an installed Expo development build
 ```
+
+Expo Go is not supported because this app uses native modules. For a phone,
+install a project development build or the current installable APK first.
 
 **Just want to see the app?** With no `.env` file it runs against an in-memory demo backend — `npm install && npm run web` and sign in as any demo account. See `docs/guides/HOW-TO-RUN.md` (and `docs/guides/RUN-ON-PHONE.md` for a phone without Docker).
 
@@ -122,13 +124,13 @@ Single-VM deployment via `docker-compose.prod.yml` — a deliberate choice per `
 
 | File | For | You fill in |
 |---|---|---|
-| `.env.prod.example` → `.env.prod` | the live server (`make prod-init` creates it and generates the secrets) | domain, Razorpay keys, admin login (Google Web client ID is pre-filled) |
+| `.env.prod.example` → `.env.prod` | the live server (`make prod-init` creates it and generates the secrets) | domain and admin login; Google sign-in is optional. Leave Razorpay blank and `PAYMENTS_ENABLED=0` for the app pilot. |
 | `apps/borewell-native/.env.example` → `.env` | the mobile app against a real backend (no file = demo mode) | your server URLs |
 | `services/*/.env.example` → `.env` | running one service by hand | usually nothing for local |
 
 **🚀 Go live:** [`docs/deployment/GO-LIVE.md`](docs/deployment/GO-LIVE.md) — `make prod-init` → fill in `.env.prod` → `make prod-check` → `make prod-deploy` (HTTPS, smoke test and all).
 
-**📘 Full runbook: [`docs/deployment/PRODUCTION.md`](docs/deployment/PRODUCTION.md)** — secrets setup, first deploy, verification, HTTPS, Razorpay dashboard setup, redeploys, rollback.
+**📘 Full runbook: [`docs/deployment/PRODUCTION.md`](docs/deployment/PRODUCTION.md)** — secrets setup, first deploy, verification, HTTPS, optional backend-only payment integration, redeploys and rollback.
 **🧭 Production operations: [`docs/deployment/OPERATIONS.md`](docs/deployment/OPERATIONS.md)** — operations URLs, access layers, PostgreSQL/Redis administration, Grafana/Prometheus checks, redeploys, VM stop vs suspend, backups and recovery.
 **🔒 Security posture and what is deliberately not fixed: [`SECURITY.md`](SECURITY.md)** — read it before real customers are on.
 
@@ -159,9 +161,9 @@ Register as a customer or resource owner from the registration screen (contracto
 | 3️⃣ | 👷 **Contractor** | Sees the lead → **Find Nearby Rigs** searches the real marketplace → sends a booking request |
 | 4️⃣ | 🏗️ **Resource Owner** | Accepts or rejects the request in **Booking Requests** |
 | 5️⃣ | 👷 **Contractor** | Generates a quotation — **location-aware** if the job falls inside a configured pilot service area, otherwise the contractor's flat assumption |
-| 6️⃣ | 👤 **Customer** | Reviews the quote (depth range + confidence badge are *always* shown, per `UI/UX §7`) and approves it |
-| 7️⃣ | 👤 **Customer** | Pays via **Razorpay Checkout** (server-verified signature, webhook as backup — needs Razorpay keys, see `PRODUCTION.md §4`) **or in cash**, which only counts once a contractor confirms receipt. Sign-in is email/password or **Google** (optional, `GOOGLE_CLIENT_IDS`) |
-| 7b | 👷 **Contractor** | **Walk-in customer** (no account/app): *New walk-in job* on the Board takes their name, number and site; the contractor quotes, taps *Customer agreed* to approve for them, and *Record cash received* when paid. Walk-in jobs only - app customers always decide and pay themselves |
+| 6️⃣ | 👤 **Customer** | Reviews the quote (depth range + confidence are shown) and approves it or asks for changes |
+| 7️⃣ | 👤 **Customer** | Tracks the job through the app. Cash or online settlement is arranged externally and is not entered, collected or tracked in the app. Sign-in is email/password or **Google** (optional, `GOOGLE_CLIENT_IDS`) |
+| 7b | 👷 **Contractor** | **Walk-in customer** (no account/app): *New walk-in job* on the Board takes their name, number and site; the contractor prepares the quote and records the customer's agreement. Settlement remains external; there is no in-app cash-received action. |
 | 8️⃣ | 👷 **Contractor** | Advances the job through its lifecycle, logs actual depth/cost at completion — variance is computed automatically |
 
 ---
@@ -218,7 +220,7 @@ Every workflow lives in `.github/workflows/`, runs on every push/PR, and is repr
 | `ci-borewell-native.yml` | `eslint-config-expo` lint + a real **Metro bundle** for iOS (proves every import in the app actually resolves) | 🎯 `apps/borewell-native/**` |
 | `ci-security.yml` | Weekly + on dependency changes: `bandit`, `pip-audit`, `npm audit` (fails on critical). Dependabot (`.github/dependabot.yml`) opens update PRs. All workflows run with `contents: read` only | 🎯 schedule + manifests |
 | `ci-deployment.yml` | Compose files (HTTP + HTTPS) validate from a generated `.env.prod`, go-live tooling tests, gateway covers every contract path, every Dockerfile builds | 🎯 compose/Dockerfile changes |
-| `ci-integration.yml` | 🔥 **The one workflow that boots all 4 real services via `docker compose up`** and runs a genuine cross-service flow over real HTTP — registration, job creation, marketplace search, booking accept, location-aware quotation, approval, payment, full lifecycle, completion + variance | 🌍 every push/PR, unscoped |
+| `ci-integration.yml` | 🔥 **The one workflow that boots all 4 real services via `docker compose up`** and runs a genuine backend cross-service flow over real HTTP — registration, job creation, marketplace search, booking accept, location-aware quotation, approval, backend payment-service checks, full lifecycle, completion + variance. These backend checks do not describe or enable app payment UI. | 🌍 every push/PR, unscoped |
 
 > **Why a separate integration workflow?** Every per-service suite mocks its cross-service calls by design (see `fake_job_fetcher` in `services/quotation/tests/conftest.py`) — correct for testing one service in isolation, but it means no other workflow ever proved the services work *together*. This was an explicit, pre-existing requirement in `Borewell_05_Development_Plan.md` ("the Milestone 2 end-to-end flow, run via Docker Compose in CI") that nothing satisfied until `ci-integration.yml`.
 
@@ -236,8 +238,8 @@ Read **`STRUCTURE.md`** first. New services and apps are added by following the 
 |---|---|
 | [`SECURITY.md`](SECURITY.md) | What was fixed in the security audits, what is deliberately not, and the pilot operator checklist |
 | [`docs/deployment/GO-LIVE.md`](docs/deployment/GO-LIVE.md) | The 8-step go-live checklist |
-| [`docs/deployment/PRODUCTION.md`](docs/deployment/PRODUCTION.md) | Deploy runbook, HTTPS, Razorpay setup, rollback |
-| [`docs/BACKEND_INTEGRATION.md`](docs/BACKEND_INTEGRATION.md) | Auth contract, error format, CORS, Razorpay flow for the frontend |
+| [`docs/deployment/PRODUCTION.md`](docs/deployment/PRODUCTION.md) | Deploy runbook, HTTPS, optional backend-only payment integration, rollback |
+| [`docs/BACKEND_INTEGRATION.md`](docs/BACKEND_INTEGRATION.md) | Auth contract, error format, CORS and backend-only payment boundary |
 | [`docs/guides/HOW-TO-RUN.md`](docs/guides/HOW-TO-RUN.md), [`RUN-ON-PHONE.md`](docs/guides/RUN-ON-PHONE.md) | Run the native app (with or without Docker) |
 | [`docs/adr/`](docs/adr/) | Every architecture decision since the RFC |
 

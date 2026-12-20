@@ -11,7 +11,7 @@ OpenStreetMap.
 | 01-sign-in.png | Sign in / create account |
 | 02-customer-jobs.png | Customer: their borewells |
 | 03-customer-quotation.png | Customer: quotation with the depth gauge |
-| 04-customer-paid.png | Customer: payment confirmed |
+| 04-customer-paid.png | Legacy prototype screenshot only — payment UI is not part of the current app; do not use as a product reference |
 | 05-customer-new-request.png | Customer: pin the site |
 | 06-contractor-board.png | Contractor: board, money first |
 | 07-contractor-job.png | Contractor: one job, stage and quotation |
