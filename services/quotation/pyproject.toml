@@ -13,7 +13,7 @@ dependencies = [
     "redis>=8.1.0",
     "pyjwt>=2.15.1",
     "httpx>=0.27",
-    "prometheus-fastapi-instrumentator>=8.1.0",
+    "prometheus-fastapi-instrumentator>=8.1.1",
 ]
 
 [project.optional-dependencies]
